@@ -97,5 +97,56 @@
       "gesture": false,
       "flipX": false
     }
-  ]
+  ],
+  "webcam": [
+    {
+      "enabled": true,
+      "sensorId": "S1",
+      "fallbackOnly": true,
+      "deviceName": "",
+      "deviceIndex": 0,
+      "zone": "C01",
+      "width": 320,
+      "height": 240,
+      "fps": 24,
+      "flipX": true,
+      "motionThreshold": 0.08,
+      "presenceRatio": 0.018,
+      "gesture": true
+    },
+    {
+      "enabled": false,
+      "sensorId": "S2",
+      "fallbackOnly": true,
+      "deviceName": "",
+      "deviceIndex": 1,
+      "zone": "C02",
+      "width": 320,
+      "height": 240,
+      "fps": 24,
+      "flipX": true,
+      "motionThreshold": 0.08,
+      "presenceRatio": 0.018,
+      "gesture": true
+    },
+    {
+      "enabled": false,
+      "sensorId": "S3",
+      "fallbackOnly": true,
+      "deviceName": "",
+      "deviceIndex": 2,
+      "zone": "S3-ENTRY",
+      "width": 320,
+      "height": 240,
+      "fps": 24,
+      "flipX": true,
+      "motionThreshold": 0.08,
+      "presenceRatio": 0.018,
+      "gesture": false
+    }
+  ],
+  "aiVision": {
+    "enabled": true,
+    "port": 3335
+  }
 }

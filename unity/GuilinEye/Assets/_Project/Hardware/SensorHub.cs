@@ -28,8 +28,8 @@ namespace GuilinEye.Hardware
         {
             foreach (var p in _providers.Values)
             {
-                var femto = p as FemtoBoltProvider;
-                if (femto != null) femto.Tick();
+                var tickable = p as ITickableSensorProvider;
+                if (tickable != null) tickable.Tick();
             }
 
             SensorEvent e;
@@ -61,6 +61,14 @@ namespace GuilinEye.Hardware
             Register(new RadarProvider("R1"));
             Register(new RadarProvider("R2"));
             Register(new InfraredProvider());
+            var webcams = HardwareSettings.Webcam();
+            if (webcams != null)
+            {
+                for (var i = 0; i < webcams.Length; i++)
+                    if (webcams[i] != null && webcams[i].enabled)
+                        Register(new WebcamMotionProvider(webcams[i]));
+            }
+            Register(new AiVisionUdpProvider());
         }
 
         public void Register(ISensorProvider provider)

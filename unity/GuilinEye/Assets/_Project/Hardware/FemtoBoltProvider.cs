@@ -11,7 +11,7 @@ namespace GuilinEye.Hardware
     /// 只启用深度流：presence / point2d；S1/S2 额外用深度质心左右往复做挥手启发式。
     /// 32 关节骨骼需要 Azure Kinect Body Tracking SDK，属于现场可选深化项，未在本类中伪造。
     /// </summary>
-    public class FemtoBoltProvider : ISensorProvider
+    public class FemtoBoltProvider : ITickableSensorProvider
     {
         class WaveSample
         {
@@ -354,7 +354,7 @@ namespace GuilinEye.Hardware
                 _lastGestureMs = now;
                 _wave.Clear();
                 var p = CanvasPoint(nx, _lastY);
-                Emit("gesture", _endpoint.zone, p.x, p.y, true, 0.7f, _id + "-gesture");
+                Emit("gesture", _endpoint.zone, p.x, p.y, true, 0.7f, _id + "-gesture", "wave");
                 Debug.Log("[" + _id + "] 深度挥手启发式：左右往复 " + reversals + " 次");
             }
         }
@@ -368,7 +368,7 @@ namespace GuilinEye.Hardware
             return new Vector2(x, y);
         }
 
-        void Emit(string type, string zone, float x, float y, bool hasPosition, float confidence, string trackingId)
+        void Emit(string type, string zone, float x, float y, bool hasPosition, float confidence, string trackingId, string gesture = null)
         {
             if (_emit == null) return;
             _emit(new SensorEvent
@@ -380,6 +380,7 @@ namespace GuilinEye.Hardware
                 hasPosition = hasPosition,
                 confidence = confidence,
                 trackingId = trackingId,
+                gesture = gesture,
                 timestampMs = NowMs()
             });
         }

@@ -39,6 +39,16 @@ namespace GuilinEye.Modules.C02
             // 忽略 FemtoBoltProvider 的 10Hz point，避免站着不动也过关。
             if (e.type != "gesture" && e.type != "mock") return;
             if (_stage <= 0) return;
+            // 若上游（普通摄像头/AI 视觉）携带细分手势，则按三关语义匹配：
+            // 1=拨云（wave/swipe），2=划江（swipe_left/swipe_right/wave），3=唤雨（raise_hands/jump）。
+            // 无细分字段时保持兼容触发。
+            if (!string.IsNullOrEmpty(e.gesture))
+            {
+                var g = e.gesture;
+                if (_stage == 1 && g != "wave" && g != "swipe_left" && g != "swipe_right") return;
+                if (_stage == 2 && g != "swipe_left" && g != "swipe_right" && g != "wave") return;
+                if (_stage == 3 && g != "raise_hands" && g != "jump") return;
+            }
             HandleAction("gesture." + _stage, e);
         }
 

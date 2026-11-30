@@ -32,7 +32,8 @@ namespace GuilinEye.Modules.C01
             _combo++;
             _best = Mathf.Max(_best, _combo);
             Pulse("积分", 0.5f);
-            Log("挥手赶象，得分 " + _score + "，连击 " + _combo);
+            var g = e != null && !string.IsNullOrEmpty(e.gesture) ? "（" + e.gesture + "）" : "";
+            Log("挥手赶象" + g + "，得分 " + _score + "，连击 " + _combo);
             VenueBus.Publish("c01.score", Id, _score);
         }
 

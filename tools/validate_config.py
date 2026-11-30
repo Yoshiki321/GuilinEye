@@ -138,6 +138,22 @@ if len(ir_keys) != len(set(ir_keys)):
 if not hardware.get("radar") or not hardware.get("femto"):
     err("hardware.json 缺 radar/femto 端点")
 
+for ep in hardware.get("webcam", []):
+    sid = ep.get("sensorId")
+    if not sid or sid not in caps:
+        err("hardware.json webcam 的 sensorId %s 不在 sensors.capabilities" % sid)
+    zid = ep.get("zone")
+    if zid not in zones:
+        err("hardware.json webcam/%s zone 不存在 %s" % (sid, zid))
+    if ep.get("width", 0) <= 0 or ep.get("height", 0) <= 0 or ep.get("fps", 0) <= 0:
+        err("hardware.json webcam/%s 分辨率/帧率非法" % sid)
+
+ai_v = hardware.get("aiVision")
+if ai_v is not None:
+    port = ai_v.get("port")
+    if not isinstance(port, int) or port < 1 or port > 65535:
+        err("hardware.json aiVision 端口非法 %s" % port)
+
 # --- single source of truth: config/ 与 StreamingAssets/config/ 必须逐字节一致
 for name in sorted(os.listdir(CFG)):
     if not name.endswith(".json"):

@@ -19,6 +19,8 @@ namespace GuilinEye.Hardware
         public TuioEndpoint[] radar;
         public TuioEndpoint[] infrared;
         public FemtoEndpoint[] femto;
+        public WebcamEndpoint[] webcam;
+        public AiVisionEndpoint aiVision;
     }
 
     [Serializable]
@@ -71,6 +73,32 @@ namespace GuilinEye.Hardware
         // 只用于 C01/C02 的触发，不冒充 32 关节骨架。
         public bool gesture = true;
         public bool flipX;
+    }
+
+    [Serializable]
+    public class WebcamEndpoint
+    {
+        public bool enabled = true;
+        public string sensorId = "S1";
+        // true 表示仅在对应 Femto 不在线时自动接管；false 表示直接使用普通 RGB 摄像头。
+        public bool fallbackOnly = true;
+        public string deviceName = "";
+        public int deviceIndex;
+        public string zone = "C01";
+        public int width = 320;
+        public int height = 240;
+        public int fps = 24;
+        public bool flipX = true;
+        public float motionThreshold = 0.08f;
+        public float presenceRatio = 0.018f;
+        public bool gesture = true;
+    }
+
+    [Serializable]
+    public class AiVisionEndpoint
+    {
+        public bool enabled = true;
+        public int port = 3335;
     }
 
     public static class HardwareSettings
@@ -141,6 +169,8 @@ namespace GuilinEye.Hardware
             if (f.radar == null || f.radar.Length == 0) f.radar = Defaults().radar;
             if (f.infrared == null || f.infrared.Length == 0) f.infrared = Defaults().infrared;
             if (f.femto == null || f.femto.Length == 0) f.femto = Defaults().femto;
+            if (f.webcam == null) f.webcam = Defaults().webcam;
+            if (f.aiVision == null) f.aiVision = Defaults().aiVision;
             foreach (var e in f.radar) if (e != null && string.IsNullOrEmpty(e.sensorId)) e.sensorId = "R1";
             foreach (var e in f.infrared) if (e != null && string.IsNullOrEmpty(e.sensorId)) e.sensorId = "IR";
             foreach (var e in f.femto) if (e != null && string.IsNullOrEmpty(e.sensorId)) e.sensorId = "S3";
@@ -163,6 +193,16 @@ namespace GuilinEye.Hardware
             foreach (var e in File.femto)
                 if (e != null && e.sensorId == sensorId) return e;
             return null;
+        }
+
+        public static WebcamEndpoint[] Webcam()
+        {
+            return File.webcam;
+        }
+
+        public static AiVisionEndpoint AiVision()
+        {
+            return File.aiVision;
         }
 
         static HardwareFile Defaults()
@@ -201,7 +241,14 @@ namespace GuilinEye.Hardware
                     new FemtoEndpoint { sensorId = "S1", index = 0, zone = "C01", gesture = true },
                     new FemtoEndpoint { sensorId = "S2", index = 1, zone = "C02", gesture = true },
                     new FemtoEndpoint { sensorId = "S3", index = 2, zone = "S3-ENTRY", gesture = false }
-                }
+                },
+                webcam = new[]
+                {
+                    new WebcamEndpoint { enabled = true, sensorId = "S1", fallbackOnly = true, deviceIndex = 0, zone = "C01", gesture = true },
+                    new WebcamEndpoint { enabled = false, sensorId = "S2", fallbackOnly = true, deviceIndex = 1, zone = "C02", gesture = true },
+                    new WebcamEndpoint { enabled = false, sensorId = "S3", fallbackOnly = true, deviceIndex = 2, zone = "S3-ENTRY", gesture = false }
+                },
+                aiVision = new AiVisionEndpoint { enabled = true, port = 3335 }
             };
         }
     }

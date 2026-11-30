@@ -16,6 +16,7 @@ namespace GuilinEye.Hardware
         public long timestampMs;
         public bool hasPosition;
         public int count;        // 仅 IR count 事件使用；其它事件为 0
+        public string gesture;   // 可选手势细分：wave / swipe_left / swipe_right / raise_hands / jump
     }
 
     [Serializable]
@@ -31,6 +32,12 @@ namespace GuilinEye.Hardware
         bool Online { get; }
         void StartProvider(Action<SensorEvent> emit);
         void StopProvider();
+    }
+
+    /// <summary>需要在 Unity 主线程 Update 驱动轮询/重连/采帧的适配器（如 Femto 重连、普通摄像头 WebCamTexture）。</summary>
+    public interface ITickableSensorProvider : ISensorProvider
+    {
+        void Tick();
     }
 
     public static class SensorCapabilityMap
