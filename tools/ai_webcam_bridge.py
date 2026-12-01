@@ -193,7 +193,11 @@ def run_camera(args):
                 bg = np.where(fg, bg * 0.996 + gray * 0.004, bg * 0.96 + gray * 0.04)
                 ratio = float(fg.mean())
                 top_ratio = float(fg[:17, :].mean())
-                if ratio >= (0.008 if present else 0.018):
+                # 投影画面整体变化会让“整幅都算前景”，占比接近 1.0，此时不判为人，
+                # 与 Unity 端 WebcamMotionProvider 的 GlobalChangeRatio 保持一致。
+                if ratio > 0.55:
+                    detected = False
+                elif ratio >= (0.008 if present else 0.018):
                     detected = True
                     ys, xs = np.where(fg)
                     nx = float(xs.mean() / 64.0)
