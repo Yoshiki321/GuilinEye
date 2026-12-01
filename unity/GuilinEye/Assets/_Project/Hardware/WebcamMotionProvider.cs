@@ -246,7 +246,12 @@ namespace GuilinEye.Hardware
             var topRatio = topTotal > 0 ? (float)topActive / topTotal : 0f;
             var enterRatio = Mathf.Clamp(_endpoint.presenceRatio, 0.005f, 0.25f);
             var leaveRatio = enterRatio * 0.45f;
-            var hasPerson = _present ? ratio >= leaveRatio : ratio >= enterRatio;
+            // 暗场展馆里投影画面整体变化会让“整幅都算前景”，单看占比会一直判为有人。
+            // 前景占比超过该上限时视为环境光/投影跳变，不当作人体，避免普通摄像头在现场误触发。
+            const float GlobalChangeRatio = 0.55f;
+            var hasPerson = _present
+                ? (ratio >= leaveRatio && ratio <= GlobalChangeRatio)
+                : (ratio >= enterRatio && ratio <= GlobalChangeRatio);
 
             if (hasPerson && active > 0)
             {
@@ -406,8 +411,15 @@ namespace GuilinEye.Hardware
 
         void CloseCamera()
         {
+            // Femto 恢复上线或停止服务时，必须补一条 leave，否则下游模块（C01/C02）会残留“有人”状态。
+            if (_present)
+            {
+                _present = false;
+                var p = CanvasPoint(_lastX, _lastY);
+                Emit("leave", _endpoint.zone, p.x, p.y, true, 0.8f, TargetSensorId + "-cam-presence", null);
+                Debug.Log("[Webcam:" + TargetSensorId + "] 关闭摄像头，补发离场");
+            }
             _running = false;
-            _present = false;
             _bgReady = false;
             _history.Clear();
             _raiseStartMs = 0;

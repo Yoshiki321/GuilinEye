@@ -83,8 +83,7 @@ namespace GuilinEye.Hardware
                     if (data == null || data.Length == 0) continue;
                     var text = Encoding.UTF8.GetString(data).Trim();
                     if (string.IsNullOrEmpty(text)) continue;
-                    var lines = text.Split(new[] { '', '
-' }, StringSplitOptions.RemoveEmptyEntries);
+                    var lines = text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
                     for (var i = 0; i < lines.Length; i++) HandleLine(lines[i].Trim());
                 }
                 catch (SocketException e)
