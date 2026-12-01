@@ -8,7 +8,7 @@ using UnityEngine;
 namespace GuilinEye.Core
 {
     /// <summary>
-    /// 模块通用壳：状态机、冷却/防抖、层注册、事件发布、段索引。
+    /// 模块通用壳：状态机、冷却/防抖、层注册与平滑溶解、正式美术槽加载、粒子预算管控、事件发布。
     /// 子类只写 BuildModule / OnModuleTick / OnAction / OnSegment，不重复通用逻辑。
     /// </summary>
     public abstract class ModuleKit : InstallationBase
@@ -20,8 +20,14 @@ namespace GuilinEye.Core
         protected float Seconds;
         protected int SegmentIndex = -1;
         protected bool Activated;
+
         readonly Dictionary<string, float> _cooldownWarnAt = new Dictionary<string, float>();
         readonly Dictionary<Renderer, Color> _baseColors = new Dictionary<Renderer, Color>();
+        readonly Dictionary<Renderer, Vector3> _basePositions = new Dictionary<Renderer, Vector3>();
+        readonly Dictionary<Renderer, Vector3> _baseScales = new Dictionary<Renderer, Vector3>();
+        readonly Dictionary<Renderer, Coroutine> _fadeCoroutines = new Dictionary<Renderer, Coroutine>();
+        readonly List<ParticleSystem> _particles = new List<ParticleSystem>();
+        int _allocatedParticles;
 
         protected override void OnConfigured()
         {
@@ -45,7 +51,15 @@ namespace GuilinEye.Core
         {
             base.SetVisible(visible);
             if (Layers != null) Layers.SetVisible(visible);
+            for (var i = 0; i < _particles.Count; i++)
+            {
+                var ps = _particles[i];
+                if (ps == null) continue;
+                if (visible) { if (!ps.isPlaying) ps.Play(); }
+                else { ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear); }
+            }
         }
+
         protected virtual void OnAction(string action, SensorEvent e) { }
         protected virtual void OnSegment(SegmentConfig segment, float localSeconds) { }
         protected virtual void OnStateChanged(ModuleState from, ModuleState to) { }
@@ -119,14 +133,28 @@ namespace GuilinEye.Core
             return -1;
         }
 
-        protected Renderer AddLayer(string id, Color color, int order, float alpha = 1f)
+        protected Renderer AddLayer(string id, Color color, int order, float alpha = 1f, string artElementId = null)
         {
             if (Cfg == null || Cfg.surfaces == null || Cfg.surfaces.Length == 0) return null;
             var shader = ShaderLibrary.UnlitTextured();
             if (shader == null) shader = Shader.Find("Sprites/Default");
-            var pattern = ProceduralArt.PatternFor(Id, id);
+
+            // 优先从 ArtSlotRegistry 加载正式美术纹理，缺失时无缝回退程序化占位纹理。
+            Texture2D tex = null;
+            if (Art != null)
+            {
+                if (!string.IsNullOrEmpty(artElementId)) tex = Art.LoadTexture(artElementId);
+                if (tex == null) tex = Art.LoadTexture(id);
+            }
+            var hasProductionArt = tex != null;
             var seed = Mathf.Abs((Id + "_" + id).GetHashCode()) % 9973;
-            var tex = ProceduralArt.Create(pattern, seed, color, order <= 1);
+            if (!hasProductionArt)
+            {
+                var pattern = ProceduralArt.PatternFor(Id, id);
+                tex = ProceduralArt.Create(pattern, seed, color, order <= 1);
+            }
+            var tint = hasProductionArt ? Color.white : color;
+
             Renderer first = null;
             var surfaceCount = previewSingleSurface ? 1 : Cfg.surfaces.Length;
             for (var i = 0; i < surfaceCount; i++)
@@ -137,8 +165,8 @@ namespace GuilinEye.Core
                 var canvasRoot = GameObject.Find("Canvas_" + surface.canvas);
                 var parent = canvasRoot != null ? canvasRoot.transform : transform;
                 var mat = new Material(shader);
-                mat.name = "PH_" + Id + "_" + id + "_" + surface.canvas;
-                mat.color = new Color(color.r, color.g, color.b, Mathf.Clamp01(alpha));
+                mat.name = (hasProductionArt ? "ART_" : "PH_") + Id + "_" + id + "_" + surface.canvas;
+                mat.color = new Color(tint.r, tint.g, tint.b, Mathf.Clamp01(alpha));
                 mat.mainTexture = tex;
                 var go = CanvasMapper.CreateQuad(parent, Id + "_" + id + "_" + surface.canvas, canvas, surface.rect, mat, surface.z + order);
                 var motion = go.AddComponent<LayerMotion>();
@@ -147,7 +175,9 @@ namespace GuilinEye.Core
                 var r = go.GetComponent<Renderer>();
                 if (r == null) continue;
                 Layers.Register(id, r);
-                _baseColors[r] = color;
+                _baseColors[r] = tint;
+                _basePositions[r] = go.transform.localPosition;
+                _baseScales[r] = go.transform.localScale;
                 r.enabled = alpha > 0.001f;
                 if (first == null) first = r;
             }
@@ -162,11 +192,160 @@ namespace GuilinEye.Core
             {
                 var s = list[i];
                 if (s == null || s.renderer == null) continue;
+                StopFade(s.renderer);
                 s.renderer.enabled = visible;
                 var c = _baseColors.ContainsKey(s.renderer) ? _baseColors[s.renderer] : Color.white;
                 c.a = visible ? Mathf.Clamp01(alpha) : 0f;
                 s.renderer.material.color = c;
             }
+        }
+
+        /// <summary>平滑交叉溶解图层透明度与显隐（用于 3s 段间溶解、1.2s 对局切换等正式演出）。</summary>
+        protected void FadeLayer(string id, bool targetVisible, float targetAlpha, float duration)
+        {
+            if (Layers == null) return;
+            if (duration <= 0.01f) { SetLayer(id, targetVisible, targetAlpha); return; }
+            var list = Layers.FindAll(id);
+            for (var i = 0; i < list.Count; i++)
+            {
+                var s = list[i];
+                if (s == null || s.renderer == null) continue;
+                StopFade(s.renderer);
+                _fadeCoroutines[s.renderer] = StartCoroutine(FadeRoutine(s.renderer, targetVisible, Mathf.Clamp01(targetAlpha), duration));
+            }
+        }
+
+        void StopFade(Renderer r)
+        {
+            Coroutine co;
+            if (_fadeCoroutines.TryGetValue(r, out co) && co != null) StopCoroutine(co);
+            _fadeCoroutines.Remove(r);
+        }
+
+        IEnumerator FadeRoutine(Renderer r, bool targetVisible, float targetAlpha, float duration)
+        {
+            if (r == null) yield break;
+            var mat = r.material;
+            var startColor = mat.color;
+            var baseColor = _baseColors.ContainsKey(r) ? _baseColors[r] : Color.white;
+            var fromAlpha = r.enabled ? startColor.a : 0f;
+            var toAlpha = targetVisible ? targetAlpha : 0f;
+            if (targetVisible) r.enabled = true;
+            var t = 0f;
+            while (t < duration)
+            {
+                if (r == null) yield break;
+                t += Time.deltaTime;
+                var k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / duration));
+                var c = baseColor;
+                c.a = Mathf.Lerp(fromAlpha, toAlpha, k);
+                mat.color = c;
+                yield return null;
+            }
+            if (r == null) yield break;
+            var finalColor = baseColor;
+            finalColor.a = toAlpha;
+            mat.color = finalColor;
+            r.enabled = targetVisible && toAlpha > 0.001f;
+            _fadeCoroutines.Remove(r);
+        }
+
+        protected void SetLayerTint(string id, Color tint, float alpha = -1f)
+        {
+            if (Layers == null) return;
+            var list = Layers.FindAll(id);
+            for (var i = 0; i < list.Count; i++)
+            {
+                var s = list[i];
+                if (s == null || s.renderer == null) continue;
+                var curA = alpha >= 0f ? Mathf.Clamp01(alpha) : s.renderer.material.color.a;
+                _baseColors[s.renderer] = new Color(tint.r, tint.g, tint.b, 1f);
+                s.renderer.material.color = new Color(tint.r, tint.g, tint.b, curA);
+            }
+        }
+
+        protected void SetLayerOffset(string id, Vector3 localOffset)
+        {
+            if (Layers == null) return;
+            var list = Layers.FindAll(id);
+            for (var i = 0; i < list.Count; i++)
+            {
+                var s = list[i];
+                if (s == null || s.renderer == null) continue;
+                Vector3 basePos;
+                if (_basePositions.TryGetValue(s.renderer, out basePos))
+                    s.renderer.transform.localPosition = basePos + localOffset;
+            }
+        }
+
+        protected void SetLayerScale(string id, float uniformScale)
+        {
+            if (Layers == null) return;
+            var list = Layers.FindAll(id);
+            for (var i = 0; i < list.Count; i++)
+            {
+                var s = list[i];
+                if (s == null || s.renderer == null) continue;
+                Vector3 baseScale;
+                if (_baseScales.TryGetValue(s.renderer, out baseScale))
+                    s.renderer.transform.localScale = baseScale * Mathf.Max(0.01f, uniformScale);
+            }
+        }
+
+        /// <summary>
+        /// 在当前模块主画布上创建一个受 particlesMax 严格约束的轻量粒子发射器。
+        /// 超出画质档位粒子预算时自动裁剪，确保不超载。
+        /// </summary>
+        protected ParticleSystem CreateParticleEmitter(string name, int requestedMax, Color color, float size, float speed, float lifetime)
+        {
+            if (Cfg == null || Cfg.particlesMax <= 0 || Cfg.surfaces == null || Cfg.surfaces.Length == 0) return null;
+            var remaining = Mathf.Max(0, Cfg.particlesMax - _allocatedParticles);
+            if (remaining <= 0) return null;
+            var cap = Mathf.Clamp(requestedMax, 1, remaining);
+            _allocatedParticles += cap;
+
+            var surface = Cfg.surfaces[0];
+            var canvas = ConfigDatabase.GetCanvas(surface.canvas);
+            if (canvas == null) return null;
+            var canvasRoot = GameObject.Find("Canvas_" + surface.canvas);
+            var parent = canvasRoot != null ? canvasRoot.transform : transform;
+
+            var go = new GameObject(Id + "_PS_" + name);
+            go.transform.SetParent(parent, false);
+            var center = CanvasMapper.LocalCenter(canvas, surface.rect);
+            go.transform.localPosition = new Vector3(center.x, center.y, -(surface.z + 8) * 0.002f);
+
+            var ps = go.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.maxParticles = cap;
+            main.startColor = color;
+            main.startSize = size;
+            main.startSpeed = speed;
+            main.startLifetime = lifetime;
+            main.simulationSpace = ParticleSystemSimulationSpace.Local;
+            main.playOnAwake = false;
+
+            var emission = ps.emission;
+            emission.rateOverTime = 0f;
+
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(surface.rect.w * CanvasMapper.MmToMeter, surface.rect.h * CanvasMapper.MmToMeter, 0.02f);
+
+            var renderer = go.GetComponent<ParticleSystemRenderer>();
+            if (renderer != null)
+            {
+                var shader = ShaderLibrary.UnlitTextured() ?? Shader.Find("Sprites/Default");
+                if (shader != null)
+                {
+                    var mat = new Material(shader);
+                    mat.color = color;
+                    renderer.material = mat;
+                }
+            }
+
+            _particles.Add(ps);
+            return ps;
         }
 
         protected void Pulse(string id, float duration = 0.6f)
@@ -185,6 +364,7 @@ namespace GuilinEye.Core
             var t = 0f;
             while (t < duration)
             {
+                if (renderer == null) yield break;
                 t += Time.deltaTime;
                 var k = Mathf.Clamp01(t / Mathf.Max(0.01f, duration));
                 var a = 1f - Mathf.Abs(k * 2f - 1f);
@@ -193,7 +373,7 @@ namespace GuilinEye.Core
                 renderer.material.color = c;
                 yield return null;
             }
-            renderer.material.color = baseColor;
+            if (renderer != null) renderer.material.color = baseColor;
         }
 
         protected void SetState(ModuleState to)
@@ -231,6 +411,8 @@ namespace GuilinEye.Core
         {
             base.OnDestroy();
             if (Machine != null) Machine.Changed -= OnMachineChanged;
+            _fadeCoroutines.Clear();
+            _particles.Clear();
         }
     }
 
