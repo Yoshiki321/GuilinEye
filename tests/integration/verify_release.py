@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""桂林之眼发布前全链路验收脚本（配置 / 18模块边界与粒子预算 / 全量C#词法 / AI视觉桥 / 后端API / H5离线安全）。"""
+"""桂林之眼发布前全链路验收脚本（配置 / 18模块边界与粒子预算 / C#括号配对 / Unity包清单 / AI视觉桥 / 后端API / H5离线安全）。
+
+注意：本脚本不编译 C#（纯代码环境无 Unity），括号配对只是粗筛；
+真正的编译证据必须由 Unity 6000.6 出包环节（BuildVenuePlayer.BuildBatch）给出。
+"""
 import json
 import pathlib
 import re
@@ -65,7 +69,34 @@ def check_csharp_and_modules():
                 f"FAIL: {mid} total particle cap {mod_sum} exceeds config particlesMax={limit}"
             )
 
-    print(f"    OK: {len(cs_files)} 个 C# 文件词法配对通过，18 模块零跨模块引用，{budget_checked} 处粒子发射器均在预算内")
+    print(f"    OK: {len(cs_files)} 个 C# 文件括号配对通过，18 模块零跨模块引用，{budget_checked} 处粒子发射器均在预算内")
+
+
+# 代码里直接用到的 UnityEngine 模块类型，必须在 Packages/manifest.json 里显式启用，
+# 否则 Unity 报 CS1069（类型被转发到未启用的内置模块），批准出包前就会阻断。
+REQUIRED_BUILTIN_MODULES = [
+    "com.unity.modules.particlesystem",          # ParticleSystem / ParticleSystemRenderer
+    "com.unity.modules.unitywebrequestaudio",    # UnityWebRequestMultimedia / DownloadHandlerAudioClip
+    "com.unity.modules.unitywebrequest",         # UnityWebRequest
+    "com.unity.modules.audio",                   # AudioSource / AudioClip
+    "com.unity.modules.animation",               # Animator / Animation
+    "com.unity.modules.ui",
+    "com.unity.modules.uielements",
+    "com.unity.modules.imgui",
+    "com.unity.modules.jsonserialize",           # JsonUtility
+    "com.unity.modules.imageconversion",         # EncodeToPNG
+    "com.unity.modules.video",                   # VideoPlayer
+]
+
+
+def check_unity_manifest():
+    print("==> [Unity 包清单内置模块完备性]")
+    manifest = json.loads((ROOT / "unity" / "GuilinEye" / "Packages" / "manifest.json").read_text(encoding="utf-8"))
+    deps = manifest.get("dependencies", {})
+    missing = [m for m in REQUIRED_BUILTIN_MODULES if m not in deps]
+    if missing:
+        raise SystemExit("FAIL: manifest.json 缺少内置模块: " + ", ".join(missing))
+    print(f"    OK: manifest 共 {len(deps)} 个包，关键内置模块齐全")
 
 
 def check_h5_offline_and_js():
@@ -93,6 +124,7 @@ def check_h5_offline_and_js():
 def main():
     run_step("单一参数源校验", [sys.executable, "tools/validate_config.py"])
     check_csharp_and_modules()
+    check_unity_manifest()
     run_step("普通摄像头 AI 视觉桥自测", [sys.executable, "tools/ai_webcam_bridge.py", "--self-test"])
     run_step("venue-api 集成测试", [sys.executable, "services/venue-api/tests/test_api.py"])
     check_h5_offline_and_js()
