@@ -58,6 +58,7 @@ namespace GuilinEye.Editor
             var center = new Vector3((min.x + max.x) * 0.5f * 0.001f, (min.y + max.y) * 0.5f * 0.001f, -0.5f);
             var camGo = new GameObject("Camera");
             var cam = camGo.AddComponent<Camera>();
+            camGo.AddComponent<AudioListener>(); // 没有监听器 Unity 不会输出任何声音（AudioSource 静默）
             cam.orthographic = true;
             cam.orthographicSize = Mathf.Max((max.y - min.y) * 0.5f * 0.001f, (max.x - min.x) * 0.5f * 0.001f / Mathf.Max(1f, (float)Screen.width / Mathf.Max(1, Screen.height)));
             cam.transform.position = center;
@@ -115,6 +116,7 @@ namespace GuilinEye.Editor
 
             var camGo = new GameObject("OverviewCamera");
             var cam = camGo.AddComponent<Camera>();
+            camGo.AddComponent<AudioListener>(); // 分区总览相机同样需要监听器
             cam.orthographic = true;
             Vector2 c;
             float size;
@@ -168,3 +170,4 @@ namespace GuilinEye.Editor
         }
     }
 }
+

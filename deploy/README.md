@@ -22,3 +22,10 @@
 # 闭馆一键停止
 .\deploy\stop_venue_stack.ps1
 ```
+
+## 4. 音频自检（现场调音用）
+```powershell
+# 只放 BGM + 一段 SFX，2.5 s / 3.5 s 后自动退出；用于确认监听器、总线、StreamingAssets 全链路
+.\build\GuilinEye_Windows\GuilinEye.exe -audiotest -logFile "$env:TEMP\audiotest.log"
+```
+通过判据：日志出现 `[Audio] 常驻监听器已创建`、`[Audio] 监听器就绪（常驻）`、`[Audio] 分区 BGM 起播`，且日志内无 `[Audio] 缺少音频` / `[Audio] 加载失败`。

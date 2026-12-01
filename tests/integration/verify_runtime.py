@@ -16,6 +16,13 @@ HARD_FAIL_PATTERNS = [
     ("粒子上限超档位", "[Config] 粒子上限超档位"),
     ("Exception", "运行时异常"),
     ("NullReferenceException", "空引用异常"),
+    ("[Audio] 缺少音频", "音频缺失告警"),
+    ("[Audio] 加载失败", "音频加载失败"),
+    ("2 audio listeners", "重复 AudioListener"),
+]
+
+REQUIRED_TOKENS = [
+    ("[Audio] 监听器就绪", "没有 AudioListener 时 Unity 全场景静默且不报错，必须看到监听器就绪日志"),
 ]
 
 
@@ -31,6 +38,10 @@ def main():
     for token, label in HARD_FAIL_PATTERNS:
         if token in text:
             fails.append(f"{label}（命中 \"{token}\"）")
+
+    for token, label in REQUIRED_TOKENS:
+        if token not in text:
+            fails.append(f"缺少必需日志：{label}（应出现 \"{token}\"）")
 
     boots = [l for l in text.splitlines() if "[Boot] 场景就绪" in l]
     if not boots:

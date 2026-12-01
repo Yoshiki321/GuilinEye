@@ -77,14 +77,23 @@ namespace GuilinEye.Hardware
             _providers[provider.SensorId] = provider;
         }
 
+        bool _started;
+
+        /// <summary>
+        /// 每个场景 Build 都会调到这里；重复 Start 会让 UDP 适配器二次 Bind 同一端口，
+        /// 两个线程同时 Receive 同一个 socket，事件会被吞掉（现场表现为传感器“离线”）。
+        /// </summary>
         public void StartAll()
         {
+            if (_started) return;
+            _started = true;
             foreach (var p in _providers.Values)
                 p.StartProvider(Enqueue);
         }
 
         public void StopAll()
         {
+            _started = false;
             foreach (var p in _providers.Values) p.StopProvider();
         }
 

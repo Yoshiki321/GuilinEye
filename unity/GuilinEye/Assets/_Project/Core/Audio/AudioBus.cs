@@ -209,8 +209,10 @@ namespace GuilinEye.Core
 
             if (from != null)
             {
-                from.Stop();
+                // 先把音量钉到 0 并让混音器吃进这一帧，再 Stop：直接 Stop 会把仍在发声的源硬切，产生爆音。
                 from.volume = 0f;
+                yield return null;
+                from.Stop();
             }
             to.volume = EffectiveBusVolume(AudioBusType.Bgm) * gain;
             _bgmFadeRoutine = null;

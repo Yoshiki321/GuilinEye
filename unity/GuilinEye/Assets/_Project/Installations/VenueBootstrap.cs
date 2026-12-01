@@ -62,7 +62,36 @@ namespace GuilinEye.Installations
                 new GameObject("SensorHub").AddComponent<SensorHub>();
             if (AudioBus.Instance == null)
                 new GameObject("AudioBus").AddComponent<AudioBus>();
+            if (HasCommandLineArg("-audiotest"))
+            {
+                StartCoroutine(AudioSelfTest());
+                return;
+            }
             Build();
+        }
+
+        static bool HasCommandLineArg(string name)
+        {
+            var args = Environment.GetCommandLineArgs();
+            for (var i = 0; i < args.Length; i++)
+                if (string.Equals(args[i], name, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// 现场调音自检：不建展项，只按真实总线增益播 BGM 与一条 SFX，6 秒后自动退出。
+        /// 用法：GuilinEye.exe -audiotest -logFile %TEMP%\audiotest.log
+        /// </summary>
+        System.Collections.IEnumerator AudioSelfTest()
+        {
+            Debug.Log("[AudioTest] 开始：BGM bgm_area_a gain=0.45");
+            AudioBus.Instance.Play("bgm_area_a", AudioBusType.Bgm, 0.45f, 0f);
+            yield return new WaitForSeconds(2.5f);
+            Debug.Log("[AudioTest] BGM 段结束，SFX sfx_a01_greet gain=0.72");
+            AudioBus.Instance.PlaySfxWithFallback("sfx_a01_greet", null, 0.72f);
+            yield return new WaitForSeconds(3.5f);
+            Debug.Log("[AudioTest] 完成，退出");
+            Application.Quit();
         }
 
         /// <summary>
@@ -104,8 +133,56 @@ namespace GuilinEye.Installations
             return false;
         }
 
+        static AudioListener _persistentListener;
+
+        /// <summary>
+        /// 监听器必须跨场景常驻：分区切换时旧场景相机被销毁，若监听器跟着相机走，
+        /// 换场瞬间会出现“无监听器”的空档，BGM 被硬切出爆音。
+        /// 场景里已有相机监听器（单模块场景用），这里统一关掉，只留常驻这一个。
+        /// </summary>
+        void EnsureAudioListener()
+        {
+            if (_persistentListener == null)
+            {
+                var host = new GameObject("AudioListenerHost");
+                DontDestroyOnLoad(host);
+                _persistentListener = host.AddComponent<AudioListener>();
+                Debug.Log("[Audio] 常驻监听器已创建（跨场景）");
+            }
+            var all = UnityEngine.Object.FindObjectsByType<AudioListener>(FindObjectsSortMode.None);
+            var disabled = 0;
+            foreach (var l in all)
+            {
+                if (l == _persistentListener || l == null) continue;
+                if (l.enabled) { l.enabled = false; disabled++; }
+            }
+            Debug.Log("[Audio] 监听器就绪（常驻），关闭场景内重复监听器 " + disabled + " 个");
+        }
+
+        /// <summary>
+        /// A/B/C 分区没有 D-MASTER 分幕，模块 SetVisible 不会触发，BGM 必须由分区启动时自己起。
+        /// Hall 的 BGM 由 D01—D05 按分幕切换，这里不抢。
+        /// </summary>
+        void PlayAreaBgm()
+        {
+            if (AudioBus.Instance == null) return;
+            var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+            string bgmId = null;
+            switch (scene)
+            {
+                case "Entrance": bgmId = "bgm_area_a"; break;
+                case "Education": bgmId = "bgm_area_b"; break;
+                case "Family": bgmId = "bgm_area_c"; break;
+            }
+            if (bgmId == null) return;
+            AudioBus.Instance.Play(bgmId, AudioBusType.Bgm, 0.45f, 2.0f);
+            Debug.Log("[Audio] 分区 BGM 起播 " + bgmId + "（" + scene + "）");
+        }
+
         public void Build()
         {
+            EnsureAudioListener();
+            PlayAreaBgm();
             var canvases = new List<CanvasConfig>();
             foreach (var c in ConfigDatabase.Canvas.canvases)
             {
