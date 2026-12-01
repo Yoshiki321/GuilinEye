@@ -89,9 +89,11 @@ namespace GuilinEye.Core
     public class QualityFile
     {
         public string version, basis;
-        [NonSerialized, JsonProperty]
+        // 注意：不能加 [NonSerialized]。Json.NET 会跳过带 NonSerialized 的字段，
+        // 导致 tiers/segmentParticleCaps 反序列化为 null，全场模块校验失败进安全模式。
+        [JsonProperty]
         public Dictionary<string, QualityTier> tiers;
-        [NonSerialized, JsonProperty]
+        [JsonProperty]
         public Dictionary<string, int> segmentParticleCaps;
         public BrightnessConfig brightness;
         public ResponseConfig response;
@@ -188,7 +190,7 @@ namespace GuilinEye.Core
     public class SensorFile
     {
         public string version, source;
-        [NonSerialized, JsonProperty]
+        [JsonProperty]
         public Dictionary<string, SensorCapability> capabilities;
         public ZoneConfig[] zones;
     }
@@ -204,7 +206,7 @@ namespace GuilinEye.Core
     {
         public string version, source;
         public int total;
-        [NonSerialized, JsonProperty]
+        [JsonProperty]
         public Dictionary<string, int> perModule;
         public ArtSlotConfig[] elements;
     }
