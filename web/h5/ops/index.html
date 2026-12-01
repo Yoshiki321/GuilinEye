@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f4f1e5">
+<title>桂林之眼 · 展馆中控台</title>
+<link rel="stylesheet" href="../shared/ge.css">
+<style>
+  .ops-row{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0}
+  .ops-btn{padding:10px 14px;border:1px solid #c9c1ad;border-radius:10px;background:#fffdf7;color:#2b261d;font-size:14px;cursor:pointer}
+  .ops-btn.primary{background:#2d6a6a;color:#fff;border-color:#2d6a6a}
+  .ops-btn.warn{background:#9b3b2e;color:#fff;border-color:#9b3b2e}
+  .ops-card{background:#fffdf7;border:1px solid #dfd8c8;border-radius:14px;padding:16px;margin-bottom:14px}
+  .ops-kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;font-size:13px}
+  .ops-kv div{background:#f7f3e8;padding:10px;border-radius:8px}
+  .ops-kv b{display:block;font-size:16px;margin-top:4px;color:#1f3b3b}
+  .ops-log{max-height:180px;overflow:auto;font-family:monospace;font-size:12px;background:#f7f3e8;padding:10px;border-radius:8px}
+  .ops-input{padding:8px 10px;border:1px solid #c9c1ad;border-radius:8px;font-size:14px;width:220px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <div class="seal">控</div>
+      <div><h1>展馆中控台</h1><p>讲解员 / 运维实时播控</p></div>
+    </div>
+    <nav class="nav"><a href="../">返回首页</a></nav>
+  </header>
+
+  <section class="ops-card">
+    <h3>连接与鉴权</h3>
+    <div class="ops-row">
+      <input id="opsToken" class="ops-input" type="password" placeholder="X-Ops-Token（本机可留空）">
+      <button id="saveToken" class="ops-btn">保存令牌</button>
+      <button id="refreshBtn" class="ops-btn">立即刷新</button>
+      <span id="connStatus" style="align-self:center;font-size:13px;color:#555">检测中…</span>
+    </div>
+  </section>
+
+  <section class="ops-card">
+    <h3>实时运行状态</h3>
+    <div class="ops-kv">
+      <div>播控状态<b id="stPaused">-</b></div>
+      <div>当前幕段<b id="stSegment">-</b></div>
+      <div>主音量<b id="stVolume">-</b></div>
+      <div>D-MASTER 进度<b id="stMaster">-</b></div>
+      <div>在线/异常传感器<b id="stSensors">-</b></div>
+      <div>河灯活跃/排队<b id="stC03">-</b></div>
+      <div>今日共绘画作<b id="stC04">-</b></div>
+      <div>文创订单/落字<b id="stOther">-</b></div>
+    </div>
+  </section>
+
+  <section class="ops-card">
+    <h3>播控指令</h3>
+    <div class="ops-row">
+      <button id="btnPause" class="ops-btn warn">暂停演出</button>
+      <button id="btnResume" class="ops-btn primary">继续演出</button>
+      <label style="display:flex;align-items:center;gap:8px;font-size:14px">
+        音量 <input id="volSlider" type="range" min="0" max="100" value="100"> <span id="volText">100%</span>
+      </label>
+    </div>
+    <div class="ops-row" id="segButtons"></div>
+  </section>
+
+  <section class="ops-card">
+    <h3>日常运维</h3>
+    <div class="ops-row">
+      <button id="btnReset" class="ops-btn">执行开馆日常清理（过期河灯/旧幂等键）</button>
+      <span id="opsMsg" style="align-self:center;font-size:13px;color:#2d6a6a"></span>
+    </div>
+    <div class="ops-log" id="telemetryLog">暂无遥测事件</div>
+  </section>
+</div>
+<script src="../shared/ge.js"></script>
+<script src="ops.js"></script>
+</body>
+</html>

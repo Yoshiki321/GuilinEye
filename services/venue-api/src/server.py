@@ -134,6 +134,14 @@ def init_db(db_path):
         CREATE TABLE IF NOT EXISTS control(
             id INTEGER PRIMARY KEY CHECK (id=1), paused INTEGER DEFAULT 0,
             segment TEXT DEFAULT '', volume REAL DEFAULT 1.0, command TEXT DEFAULT '');
+        CREATE TABLE IF NOT EXISTS heartbeats(
+            id INTEGER PRIMARY KEY CHECK (id=1), venue TEXT, modules INTEGER DEFAULT 0,
+            sensors INTEGER DEFAULT 0, stale_sensors INTEGER DEFAULT 0,
+            master_seconds REAL DEFAULT 0.0, segment TEXT DEFAULT '',
+            paused INTEGER DEFAULT 0, at_unix_ms INTEGER DEFAULT 0, updated_at TEXT);
+        CREATE TABLE IF NOT EXISTS telemetry(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT, source TEXT,
+            payload TEXT, created_at TEXT);
         """
     )
     count = conn.execute("SELECT COUNT(*) AS n FROM questions").fetchone()["n"]
@@ -285,6 +293,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.c05_orders()
         if path.startswith("c05/orders/"):
             return self.c05_get(path.split("/")[-1])
+        if path == "ops/status":
+            return self.ops_status()
         raise ApiError("not_found", "接口不存在", 404)
 
     def route_post(self, path, data):
@@ -294,9 +304,13 @@ class Handler(BaseHTTPRequestHandler):
                 raise ApiError("unauthorized", "控幕接口需要 X-Ops-Token 或本机访问", 401)
             return self.ok(self.control_set(path.split("/")[-1], data))
         if path == "telemetry":
-            return self.ok({"accepted": len(data.get("events", []) if isinstance(data, dict) else [])})
+            return self.ok(self.ops_telemetry(data))
         if path == "ops/heartbeat":
-            return self.ok({"status": "ok", "at": now_iso()})
+            return self.ok(self.ops_heartbeat(data))
+        if path == "ops/daily-reset":
+            if not self._ops_allowed():
+                raise ApiError("unauthorized", "运维重置接口需要 X-Ops-Token 或本机访问", 401)
+            return self.ok(self.ops_daily_reset())
         if path.startswith("c03/blessings/") and path.endswith("/ack"):
             if not self._ops_allowed():
                 raise ApiError("unauthorized", "河灯上墙确认需要 X-Ops-Token 或本机访问", 401)
@@ -625,6 +639,115 @@ class Handler(BaseHTTPRequestHandler):
             raise ApiError("not_found", "取货码不存在", 404)
         return self.ok({"orderId": r["id"], "status": r["status"], "pickupCode": r["code"]})
 
+    # ---------- ops ----------
+    def ops_telemetry(self, data):
+        events = data.get("events", []) if isinstance(data, dict) else []
+        if not isinstance(events, list):
+            events = []
+        now = now_iso()
+        with DB_LOCK:
+            conn = connect(self.db_path)
+            try:
+                for ev in events[:200]:
+                    if not isinstance(ev, dict):
+                        continue
+                    conn.execute(
+                        "INSERT INTO telemetry(type,source,payload,created_at) VALUES(?,?,?,?)",
+                        (str(ev.get("type", ""))[:64], str(ev.get("source", ""))[:64],
+                         str(ev.get("payload", ""))[:512], now),
+                    )
+                conn.execute(
+                    "DELETE FROM telemetry WHERE id NOT IN (SELECT id FROM telemetry ORDER BY id DESC LIMIT 2000)"
+                )
+                conn.commit()
+            finally:
+                conn.close()
+        return {"accepted": len(events)}
+
+    def ops_heartbeat(self, data):
+        d = data if isinstance(data, dict) else {}
+        now = now_iso()
+        with DB_LOCK:
+            conn = connect(self.db_path)
+            try:
+                conn.execute(
+                    "INSERT OR REPLACE INTO heartbeats(id,venue,modules,sensors,stale_sensors,master_seconds,segment,paused,at_unix_ms,updated_at) "
+                    "VALUES(1,?,?,?,?,?,?,?,?,?)",
+                    (
+                        str(d.get("venue", "桂林之眼"))[:64],
+                        int(d.get("modules", 0) or 0),
+                        int(d.get("sensors", 0) or 0),
+                        int(d.get("staleSensors", 0) or 0),
+                        float(d.get("masterSeconds", 0.0) or 0.0),
+                        str(d.get("segment", ""))[:32],
+                        1 if d.get("paused") else 0,
+                        int(d.get("atUnixMs", 0) or 0),
+                        now,
+                    ),
+                )
+                conn.commit()
+            finally:
+                conn.close()
+        return {"status": "ok", "at": now}
+
+    def ops_status(self):
+        conn = connect(self.db_path)
+        try:
+            promote_c03(conn)
+            ctl = conn.execute("SELECT paused,segment,volume,command FROM control WHERE id=1").fetchone()
+            hb = conn.execute("SELECT * FROM heartbeats WHERE id=1").fetchone()
+            c03_active = conn.execute("SELECT COUNT(*) AS n FROM blessings WHERE status IN ('queued','displaying')").fetchone()["n"]
+            c03_waiting = conn.execute("SELECT COUNT(*) AS n FROM blessings WHERE status='waiting'").fetchone()["n"]
+            today = now_iso()[:10]
+            c04_today = conn.execute("SELECT COUNT(*) AS n FROM works WHERE created_at LIKE ?", (today + "%",)).fetchone()["n"]
+            c05_total = conn.execute("SELECT COUNT(*) AS n FROM orders").fetchone()["n"]
+            b04_events = conn.execute("SELECT COUNT(*) AS n FROM wall_events").fetchone()["n"]
+            recent = conn.execute("SELECT id,type,source,payload,created_at FROM telemetry ORDER BY id DESC LIMIT 20").fetchall()
+        finally:
+            conn.close()
+        return self.ok({
+            "time": now_iso(),
+            "control": {
+                "paused": bool(ctl["paused"]),
+                "segment": ctl["segment"] or "",
+                "volume": ctl["volume"],
+                "command": ctl["command"] or "",
+            },
+            "heartbeat": None if not hb else {
+                "venue": hb["venue"],
+                "modules": hb["modules"],
+                "sensors": hb["sensors"],
+                "staleSensors": hb["stale_sensors"],
+                "masterSeconds": hb["master_seconds"],
+                "segment": hb["segment"],
+                "paused": bool(hb["paused"]),
+                "updatedAt": hb["updated_at"],
+            },
+            "metrics": {
+                "c03Active": c03_active,
+                "c03Waiting": c03_waiting,
+                "c04Today": c04_today,
+                "c05Orders": c05_total,
+                "b04WallEvents": b04_events,
+            },
+            "recentTelemetry": [dict(r) for r in recent],
+        })
+
+    def ops_daily_reset(self):
+        now = now_iso()
+        with DB_LOCK:
+            conn = connect(self.db_path)
+            try:
+                promote_c03(conn)
+                cur_done = conn.execute("DELETE FROM blessings WHERE status='done'")
+                cur_idem = conn.execute("DELETE FROM idem WHERE created_at < ?", (now[:10],))
+                conn.commit()
+                cleared_blessings = cur_done.rowcount
+                cleared_idem = cur_idem.rowcount
+            finally:
+                conn.close()
+        return {"clearedDoneBlessings": cleared_blessings, "clearedOldIdem": cleared_idem, "at": now}
+
     # ---------- static ----------
     def static(self, path):
         if path == "/":
@@ -651,6 +774,7 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     global DB_PATH
     ap = argparse.ArgumentParser()
+    ap.add_argument("--host", default="0.0.0.0")
     ap.add_argument("--port", type=int, default=8080)
     ap.add_argument("--db", default=str(DB_PATH))
     ap.add_argument("--quiet", action="store_true")
@@ -659,7 +783,7 @@ def main():
     init_db(DB_PATH)
     Handler.db_path = DB_PATH
     Handler.verbose = not args.quiet
-    srv = ThreadingHTTPServer(("0.0.0.0", args.port), Handler)
+    srv = ThreadingHTTPServer((args.host, args.port), Handler)
     print("venue-api on http://127.0.0.1:%d  db=%s" % (args.port, DB_PATH))
     try:
         srv.serve_forever()

@@ -150,5 +150,28 @@ class VenueApiTest(unittest.TestCase):
         self.assertGreaterEqual(len(set(i["id"] for i in promoted["items"]) - set(i["id"] for i in active)), 1)
 
 
+    def test_09_ops_heartbeat_and_status(self):
+        hb = call("/ops/heartbeat", "POST", {
+            "venue": "桂林之眼", "modules": 18, "sensors": 8, "staleSensors": 0,
+            "masterSeconds": 125.5, "segment": "D02", "paused": False, "atUnixMs": 1700000000000
+        })
+        self.assertTrue(hb["ok"])
+        tel = call("/telemetry", "POST", {"events": [{"type": "show.master.segment", "source": "ShowDirector", "payload": "D02"}]})
+        self.assertEqual(tel["data"]["accepted"], 1)
+        st = call("/ops/status")["data"]
+        self.assertEqual(st["heartbeat"]["modules"], 18)
+        self.assertEqual(st["heartbeat"]["segment"], "D02")
+        self.assertGreaterEqual(len(st["recentTelemetry"]), 1)
+        # Verify ops console static page is served
+        with urllib.request.urlopen("http://127.0.0.1:%d/ops/" % PORT, timeout=5) as resp:
+            html = resp.read().decode("utf-8")
+            self.assertIn("展馆中控台", html)
+
+    def test_10_ops_daily_reset(self):
+        res = call("/ops/daily-reset", "POST", {})
+        self.assertTrue(res["ok"])
+        self.assertIn("clearedDoneBlessings", res["data"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
