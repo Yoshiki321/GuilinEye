@@ -4,29 +4,69 @@ using GuilinEye.Hardware;
 
 namespace GuilinEye.Modules.D02
 {
-    /// <summary>D-02 花境：180s（40/80/40/20）；脚步生花扩散 600mm；跳跃花爆 2s 重聚。</summary>
+    /// <summary>
+    /// D-02 花境（正式版）：
+    /// - 180s（40/80/40/20s）；每 20s 定时花爆；中央 F2/F5/F8 稀疏光点
+    /// - 单人踩踏脚步生花扩散 600mm；跳跃或 3 人同踩触发花爆上升光点并于 2s 内重聚
+    /// </summary>
     public sealed class D02Installation : ModuleKit
     {
         int _bursts;
+        int _lastAutoBurstBucket = -1;
+        float _reformAt = -1f;
+        ParticleSystem _petalPs;
 
         protected override void BuildModule()
         {
-            AddLayer("花境", new Color(0.68f, 0.42f, 0.52f), 1, 0.9f);
-            AddLayer("生花", new Color(0.96f, 0.72f, 0.68f), 2, 0.08f);
+            AddLayer("花境", new Color(0.68f, 0.42f, 0.52f), 1, 0.90f, "D02-01");
+            AddLayer("生花", new Color(0.96f, 0.72f, 0.68f), 2, 0.10f, "D02-02");
+
+            // 粒子预算 9000 <= particlesMax(12000)
+            _petalPs = CreateParticleEmitter("FlowerBurst", 9000, new Color(1.0f, 0.78f, 0.76f, 0.80f), 0.055f, 0.30f, 2.2f);
+            if (_petalPs != null)
+            {
+                var em = _petalPs.emission;
+                em.rateOverTime = 18f;
+                _petalPs.Play();
+            }
         }
 
         protected override void OnSegment(SegmentConfig segment, float local)
         {
-            if (segment != null && segment.id == "D02" && local < 1f) _bursts = 0;
-            SetLayer("花境", true, 0.78f + 0.12f * (SegmentIndex % 3));
+            if (segment != null && segment.id == "D02" && local < 1f)
+            {
+                _bursts = 0;
+                _lastAutoBurstBucket = -1;
+            }
+            FadeLayer("花境", true, 0.86f, 3.0f);
+        }
+
+        protected override void OnModuleTick(float showSeconds, float deltaSeconds)
+        {
+            if (Clock == null || Clock.Current == null || Clock.Current.id != "D02") return;
+            var local = Clock.SegmentLocal;
+
+            // 每 20s 定时花爆（避开 0s 刚切段瞬间）
+            var bucket = (int)(local / 20f);
+            if (bucket > 0 && bucket != _lastAutoBurstBucket)
+            {
+                _lastAutoBurstBucket = bucket;
+                if (_petalPs != null) _petalPs.Emit(90);
+                Pulse("生花", 1.2f);
+            }
+
+            if (_reformAt > 0f && Time.time >= _reformAt)
+            {
+                _reformAt = -1f;
+                SetLayerScale("生花", 1.0f);
+                FadeLayer("生花", true, 0.12f, 0.8f);
+            }
         }
 
         protected override void HandleSensor(InteractionConfig it, SensorEvent e)
         {
-            // 无定位时：presence 抬脚一次；count>=3 视为多人同时踩踏，触发花爆。
-            if (it.type != "floorStep" && e.type != "presence" && e.type != "count") return;
-            // 单人/普通 presence 走“脚步生花”；只有多人同踩且配置允许时才花爆。
-            var jump = e.type == "presence" && e.count >= 3 && it.jumpBurst;
+            if (it.type != "floorStep" && e.type != "presence" && e.type != "count" && e.type != "jump") return;
+            var jump = (e.type == "jump" || (e.type == "presence" && e.count >= 3)) && it.jumpBurst;
             HandleAction(jump ? "jump" : "step", e);
         }
 
@@ -35,12 +75,19 @@ namespace GuilinEye.Modules.D02
             if (action == "jump")
             {
                 _bursts++;
-                Pulse("生花", 1.4f);
-                Log((e != null ? e.zoneId : "-") + " 跳跃：花爆为上升光点，2s 重聚（第 " + _bursts + " 次）");
+                SetLayerScale("生花", 1.14f);
+                FadeLayer("生花", true, 0.96f, 0.25f);
+                _reformAt = Time.time + 2.0f;
+                if (_petalPs != null) _petalPs.Emit(180);
+                Publish("jumpBurst", _bursts);
+                Log((e != null ? e.zoneId : "-") + " 跳跃/多人花爆：上升光点，2s 重聚（第 " + _bursts + " 次）");
             }
             else if (action == "step")
             {
-                Pulse("生花", 0.5f);
+                FadeLayer("生花", true, 0.72f, 0.25f);
+                _reformAt = Time.time + 1.2f;
+                if (_petalPs != null) _petalPs.Emit(45);
+                Publish("step", e != null ? e.zoneId : "F5");
                 Log((e != null ? e.zoneId : "-") + " 脚步生花：以踩点为中心扩散 600mm");
             }
         }
