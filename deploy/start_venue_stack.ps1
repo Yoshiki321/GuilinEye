@@ -4,7 +4,7 @@
 .EXAMPLE
     .\deploy\start_venue_stack.ps1
     .\deploy\start_venue_stack.ps1 -WithAiCamera -CameraIndex 0 -ZoneId S1-A
-    .\deploy\start_venue_stack.ps1 -PlayerExe "builds\GuilinEye.exe" -OnlyArea "A,B,C,D"
+    .\deploy\start_venue_stack.ps1 -PlayerExe "build\GuilinEye_Windows\GuilinEye.exe" -OnlyArea "A,B,C,D"
 #>
 param(
     [int]$ApiPort = 8080,

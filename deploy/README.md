@@ -14,7 +14,7 @@
 ```powershell
 # 启动 venue-api（可选叠加普通摄像头 AI 视觉桥与 Unity 播放器）
 .\deploy\start_venue_stack.ps1
-.\deploy\start_venue_stack.ps1 -WithAiCamera -CameraIndex 0 -ZoneId S1-A -PlayerExe "builds\GuilinEye.exe"
+.\deploy\start_venue_stack.ps1 -WithAiCamera -CameraIndex 0 -ZoneId S1-A -PlayerExe "build\GuilinEye_Windows\GuilinEye.exe"
 
 # 开馆巡检
 .\deploy\healthcheck.ps1
