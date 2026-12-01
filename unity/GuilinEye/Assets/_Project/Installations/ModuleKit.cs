@@ -58,6 +58,12 @@ namespace GuilinEye.Core
                 if (visible) { if (!ps.isPlaying) ps.Play(); }
                 else { ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear); }
             }
+            if (visible && AudioBus.Instance != null)
+            {
+                var bgmId = ResolveBgmId(Id);
+                if (!string.IsNullOrEmpty(bgmId))
+                    AudioBus.Instance.Play(bgmId, AudioBusType.Bgm, 0.45f * Volume, 2.0f);
+            }
         }
 
         protected virtual void OnAction(string action, SensorEvent e) { }
@@ -109,7 +115,61 @@ namespace GuilinEye.Core
         protected void PlayCue(string action)
         {
             if (AudioBus.Instance == null) return;
-            AudioBus.Instance.PlayOneShot(ProceduralAudio.Get(ProceduralAudio.CueFor(action)), AudioBusType.Sfx, 0.5f * Volume);
+            var cueId = ResolveSfxId(Id, action);
+            AudioBus.Instance.PlaySfxWithFallback(cueId, ProceduralAudio.Get(ProceduralAudio.CueFor(action)), 0.72f * Volume);
+        }
+
+        protected static string ResolveBgmId(string moduleId)
+        {
+            if (string.IsNullOrEmpty(moduleId)) return null;
+            switch (moduleId)
+            {
+                case "D01": return "bgm_d01_seasons";
+                case "D02": return "bgm_d02_flowers";
+                case "D03": return "bgm_d03_moon";
+                case "D04": return "bgm_d04_mountain";
+                case "D05": return "bgm_d05_butterflies";
+            }
+            if (moduleId.StartsWith("A")) return "bgm_area_a";
+            if (moduleId.StartsWith("B")) return "bgm_area_b";
+            if (moduleId.StartsWith("C")) return "bgm_area_c";
+            return null;
+        }
+
+        protected static string ResolveSfxId(string moduleId, string action)
+        {
+            var act = action ?? "";
+            switch (moduleId)
+            {
+                case "A01":
+                case "A03": return "sfx_a01_greet";
+                case "A04": return "sfx_a04_ink_fade";
+                case "B01":
+                    if (act.Contains("dissolve")) return "sfx_b01_dissolve";
+                    if (act.Contains("moon")) return "sfx_b01_moon_glide";
+                    if (act.Contains("easter")) return "sfx_b01_easter_egg";
+                    return "sfx_b01_water_drip";
+                case "B02":
+                    return act.Contains("clip") ? "sfx_b02_steam_chime" : "sfx_b02_hover_card";
+                case "B03":
+                    return act.Contains("enter") || act.Contains("exit") ? "sfx_b03_duel_gong" : "sfx_b03_stone_chisel";
+                case "B04": return "sfx_b04_poetry_drop";
+                case "C01":
+                    return act.Contains("combo") ? "sfx_c01_combo_fanfare" : "sfx_c01_score_pop";
+                case "C02":
+                    if (act.Contains("river")) return "sfx_c02_river_splash";
+                    if (act.Contains("rain")) return "sfx_c02_rain_chime";
+                    return "sfx_c02_cloud_whoosh";
+                case "C03": return "sfx_c03_lantern_launch";
+                case "C04": return "sfx_c04_brush_scroll";
+                case "C05": return "sfx_c05_seal_stamp";
+                case "D01": return "sfx_d01_water_ripple";
+                case "D02": return "sfx_d02_flower_burst";
+                case "D03": return "sfx_d03_moon_shimmer";
+                case "D04": return "sfx_d04_mountain_line";
+                case "D05": return "sfx_d05_butterfly_chime";
+                default: return null;
+            }
         }
 
         public string CurrentStateName { get { return Machine != null ? Machine.State.ToString() : "-"; } }

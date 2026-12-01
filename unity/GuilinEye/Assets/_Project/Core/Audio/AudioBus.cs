@@ -216,6 +216,34 @@ namespace GuilinEye.Core
             _bgmFadeRoutine = null;
         }
 
+        public void PlaySfxWithFallback(string audioId, AudioClip fallback, float gain = 1f)
+        {
+            if (!string.IsNullOrEmpty(audioId))
+            {
+                AudioClip cached;
+                if (_clipCache.TryGetValue(audioId, out cached) && cached != null)
+                {
+                    PlayOneShot(cached, AudioBusType.Sfx, gain);
+                    return;
+                }
+                var resClip = Resources.Load<AudioClip>("Audio/" + audioId);
+                if (resClip != null)
+                {
+                    _clipCache[audioId] = resClip;
+                    PlayOneShot(resClip, AudioBusType.Sfx, gain);
+                    return;
+                }
+                string path;
+                AudioType audioType;
+                if (TryFindStreamingAudio(audioId, out path, out audioType))
+                {
+                    StartCoroutine(LoadAndPlayRoutine(audioId, path, audioType, AudioBusType.Sfx, gain, 0f));
+                    return;
+                }
+            }
+            if (fallback != null) PlayOneShot(fallback, AudioBusType.Sfx, gain);
+        }
+
         public void PlayOneShot(AudioClip clip, AudioBusType bus, float gain = 1f)
         {
             if (clip == null) return;
