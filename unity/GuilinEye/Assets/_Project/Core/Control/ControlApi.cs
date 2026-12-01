@@ -1,6 +1,5 @@
 using System;
 using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Networking;
 
@@ -18,6 +17,7 @@ namespace GuilinEye.Core
     /// <summary>
     /// 控幕接口。EHE 控制播放器 → venue-api /api/v1/control → 本机轮询 → VenueBus。
     /// 讲解员可 pause/resume/segment/volume，模块必须支持相位连续。
+    /// 内置断线指数退避与在线状态跟踪，避免服务端重启时高频刷错。
     /// </summary>
     public class ControlApi : MonoBehaviour
     {
@@ -25,9 +25,15 @@ namespace GuilinEye.Core
         public string baseUrl = "http://127.0.0.1:8080";
         public string opsToken = "";
         public float pollInterval = 0.5f;
+        public float maxBackoffSeconds = 4f;
+
+        public bool IsOnline { get; private set; }
+        public int ConsecutiveFailures { get; private set; }
+        public string LastError { get; private set; }
 
         ControlState _last;
         Coroutine _loop;
+        bool _loggedOffline;
 
         void Awake()
         {
@@ -64,6 +70,7 @@ namespace GuilinEye.Core
         {
             while (true)
             {
+                var ok = false;
                 using (var req = UnityWebRequest.Get(baseUrl + "/api/v1/control/state"))
                 {
                     req.timeout = 2;
@@ -74,12 +81,46 @@ namespace GuilinEye.Core
                         try
                         {
                             var s = JsonUtility.FromJson<ControlState>(req.downloadHandler.text);
-                            if (s != null) Apply(s);
+                            if (s != null)
+                            {
+                                ok = true;
+                                if (!IsOnline && _loggedOffline)
+                                    Debug.Log("[Control] venue-api 控幕通道已恢复在线");
+                                IsOnline = true;
+                                ConsecutiveFailures = 0;
+                                LastError = null;
+                                _loggedOffline = false;
+                                Apply(s);
+                            }
                         }
-                        catch (Exception e) { Debug.LogWarning("[Control] " + e.Message); }
+                        catch (Exception e)
+                        {
+                            LastError = e.Message;
+                            Debug.LogWarning("[Control] 控幕解析异常：" + e.Message);
+                        }
+                    }
+                    else
+                    {
+                        LastError = req.error;
                     }
                 }
-                yield return new WaitForSeconds(pollInterval);
+
+                if (!ok)
+                {
+                    IsOnline = false;
+                    ConsecutiveFailures++;
+                    if (!_loggedOffline && ConsecutiveFailures >= 3)
+                    {
+                        _loggedOffline = true;
+                        Debug.LogWarning("[Control] venue-api 暂不可达（" + LastError + "），进入退避重连");
+                    }
+                }
+
+                var baseWait = Mathf.Max(0.25f, pollInterval);
+                var wait = ok
+                    ? baseWait
+                    : Mathf.Min(maxBackoffSeconds, baseWait * Mathf.Pow(2f, Mathf.Min(4, ConsecutiveFailures - 1)));
+                yield return new WaitForSecondsRealtime(wait);
             }
         }
 

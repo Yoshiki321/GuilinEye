@@ -212,9 +212,8 @@ namespace GuilinEye.Core
             if (s == null) return;
             if (s.paused) Pause();
             else Resume();
-            if (!string.IsNullOrEmpty(s.segment)) SeekSegment(s.segment);
+            if (s.command == "segment" && !string.IsNullOrEmpty(s.segment)) SeekSegment(s.segment);
             if (s.volume >= 0f) SetVolume(s.volume);
-            if (string.IsNullOrEmpty(s.segment) && !s.paused && s.command != "resume" && s.command != "volume") { }
         }
 
         public virtual void Pause() { if (Clock != null) Clock.SetPaused(true); }
@@ -234,11 +233,7 @@ namespace GuilinEye.Core
         {
             Volume = Mathf.Clamp01(volume);
             if (AudioBus.Instance != null)
-            {
-                AudioBus.Instance.SetBusVolume(AudioBusType.Bgm, Volume);
-                AudioBus.Instance.SetBusVolume(AudioBusType.Sfx, Volume);
-                AudioBus.Instance.SetBusVolume(AudioBusType.Voice, Volume);
-            }
+                AudioBus.Instance.SetMasterVolume(Volume);
         }
 
         protected void Log(string action, SensorEvent e = null)

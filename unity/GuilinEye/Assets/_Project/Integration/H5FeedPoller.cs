@@ -1,5 +1,4 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using GuilinEye.Core;
 using GuilinEye.Shared;
@@ -86,18 +85,22 @@ namespace GuilinEye.Integration
     }
 
     /// <summary>
-    /// H5 → Unity 的单向事件拉取器。HTTP 轮询并非“实时消息”，但展馆局域网内 2s 粒度足够；
-    /// 所有事件仍统一走 VenueBus，模块不直接依赖 HTTP。
+    /// H5 → Unity 的单向事件拉取器。展馆局域网内默认 2s 轮询，具备请求并发保护与离线指数退避；
+    /// 所有事件统一走 VenueBus，模块不直接依赖 HTTP。
     /// </summary>
     public class H5FeedPoller : MonoBehaviour
     {
         public string baseUrl = "http://127.0.0.1:8080";
         public float pollInterval = 2f;
+        public float maxBackoffSeconds = 10f;
         public bool pollC03 = true;
         public bool pollB04 = true;
         public bool pollC04 = true;
         public bool pollC05 = true;
         public bool logErrors;
+
+        public bool IsOnline { get; private set; }
+        public int ConsecutiveFailures { get; private set; }
 
         JsonHttpClient _client;
         float _nextPoll;
@@ -108,6 +111,9 @@ namespace GuilinEye.Integration
         readonly HashSet<string> _seenWorks = new HashSet<string>();
         readonly HashSet<string> _seenOrders = new HashSet<string>();
         bool _c03InFlight;
+        bool _b04InFlight;
+        bool _c04InFlight;
+        bool _c05InFlight;
 
         public void StartPoller()
         {
@@ -128,10 +134,27 @@ namespace GuilinEye.Integration
             Debug.Log("[H5Feed] 启动 → " + baseUrl + "，轮询 " + pollInterval + "s");
         }
 
+        void MarkSuccess()
+        {
+            IsOnline = true;
+            ConsecutiveFailures = 0;
+        }
+
+        void MarkFailure(string tag, string err)
+        {
+            IsOnline = false;
+            ConsecutiveFailures = Mathf.Min(10, ConsecutiveFailures + 1);
+            if (logErrors) Debug.LogWarning("[H5Feed] " + tag + " 失败：" + err);
+        }
+
         void Update()
         {
             if (!_running || Time.unscaledTime < _nextPoll) return;
-            _nextPoll = Time.unscaledTime + Mathf.Max(0.5f, pollInterval);
+            var baseWait = Mathf.Max(0.5f, pollInterval);
+            var wait = ConsecutiveFailures == 0
+                ? baseWait
+                : Mathf.Min(maxBackoffSeconds, baseWait * Mathf.Pow(1.6f, Mathf.Min(4, ConsecutiveFailures)));
+            _nextPoll = Time.unscaledTime + wait;
             if (pollC03) PollC03();
             if (pollB04) PollB04();
             if (pollC04) PollC04();
@@ -146,6 +169,7 @@ namespace GuilinEye.Integration
                 env =>
                 {
                     _c03InFlight = false;
+                    MarkSuccess();
                     if (env == null || !env.ok || env.data == null || env.data.items == null) return;
                     for (var i = 0; i < env.data.items.Length; i++)
                     {
@@ -165,7 +189,7 @@ namespace GuilinEye.Integration
                 err =>
                 {
                     _c03InFlight = false;
-                    if (logErrors) Debug.LogWarning("[H5Feed] C03 队列失败：" + err);
+                    MarkFailure("C03 队列", err);
                 });
         }
 
@@ -183,9 +207,13 @@ namespace GuilinEye.Integration
 
         void PollB04()
         {
+            if (_b04InFlight) return;
+            _b04InFlight = true;
             _client.Get<ApiEnvelope<B04WallPayload>>("api/v1/b04/wall-events?after=" + _b04After,
                 env =>
                 {
+                    _b04InFlight = false;
+                    MarkSuccess();
                     if (env == null || !env.ok || env.data == null || env.data.items == null) return;
                     for (var i = 0; i < env.data.items.Length; i++)
                     {
@@ -196,14 +224,22 @@ namespace GuilinEye.Integration
                             VenueBus.Publish("b04.dropChar", "h5", item.@char);
                     }
                 },
-                err => { if (logErrors) Debug.LogWarning("[H5Feed] B04 失败：" + err); });
+                err =>
+                {
+                    _b04InFlight = false;
+                    MarkFailure("B04", err);
+                });
         }
 
         void PollC04()
         {
+            if (_c04InFlight) return;
+            _c04InFlight = true;
             _client.Get<ApiEnvelope<C04WallPayload>>("api/v1/c04/wall",
                 env =>
                 {
+                    _c04InFlight = false;
+                    MarkSuccess();
                     if (env == null || !env.ok || env.data == null || env.data.items == null) return;
                     for (var i = 0; i < env.data.items.Length; i++)
                     {
@@ -213,14 +249,22 @@ namespace GuilinEye.Integration
                             VenueBus.Publish("c04.work", "h5", item.id);
                     }
                 },
-                err => { if (logErrors) Debug.LogWarning("[H5Feed] C04 失败：" + err); });
+                err =>
+                {
+                    _c04InFlight = false;
+                    MarkFailure("C04", err);
+                });
         }
 
         void PollC05()
         {
+            if (_c05InFlight) return;
+            _c05InFlight = true;
             _client.Get<ApiEnvelope<C05OrdersPayload>>("api/v1/c05/orders",
                 env =>
                 {
+                    _c05InFlight = false;
+                    MarkSuccess();
                     if (env == null || !env.ok || env.data == null || env.data.items == null) return;
                     for (var i = 0; i < env.data.items.Length; i++)
                     {
@@ -230,8 +274,13 @@ namespace GuilinEye.Integration
                             VenueBus.Publish("c05.order", "h5", item.pickupCode);
                     }
                 },
-                err => { if (logErrors) Debug.LogWarning("[H5Feed] C05 失败：" + err); });
+                err =>
+                {
+                    _c05InFlight = false;
+                    MarkFailure("C05", err);
+                });
         }
+
         static bool Remember(HashSet<string> seen, string id)
         {
             // 展馆全天运行，集合必须有上限；超过阈值后清空会重放少量旧事件，但不会泄漏内存。

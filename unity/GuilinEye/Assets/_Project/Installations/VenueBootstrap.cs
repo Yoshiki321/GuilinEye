@@ -193,7 +193,7 @@ namespace GuilinEye.Installations
                 if (FindAnyObjectByType<MockInput>() == null)
                     new GameObject("MockInput").AddComponent<MockInput>();
             }
-            Debug.Log("[Boot] 场景就绪：18 模块，状态=模拟通过");
+            Debug.Log("[Boot] 场景就绪：" + Modules.Count + " 模块，模式=" + (SensorHub.Instance != null && SensorHub.Instance.MockMode ? "联调(含Mock)" : "正式硬件"));
             if (VenueCapture.Requested() && FindAnyObjectByType<VenueCapture>() == null)
             {
                 var capture = new GameObject("VenueCapture");
