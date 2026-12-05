@@ -51,6 +51,41 @@ namespace GuilinEye.Hardware
         public string SensorId { get { return "WEBCAM-" + (_endpoint != null ? _endpoint.sensorId : "S1"); } }
         public string TargetSensorId { get { return _endpoint != null && !string.IsNullOrEmpty(_endpoint.sensorId) ? _endpoint.sensorId : "S1"; } }
 
+        // ---- 测试台运行期改写（一台摄像头驱动任意模块） ----
+        string _sensorOverride;
+        string _zoneOverride;
+
+        public string ResolvedSensorId { get { return string.IsNullOrEmpty(_sensorOverride) ? TargetSensorId : _sensorOverride; } }
+        public string ResolvedZone { get { return string.IsNullOrEmpty(_zoneOverride) ? (_endpoint != null ? _endpoint.zone : null) : _zoneOverride; } }
+        public Texture Preview { get { return _cam != null ? (Texture)_cam : null; } }
+        public bool Running { get { return _running && _cam != null && _cam.isPlaying; } }
+        public bool Present { get { return _present; } }
+        public string DeviceName { get { return _cam != null ? _cam.deviceName : "-"; } }
+        public int CamWidth { get { return _cam != null ? _cam.width : 0; } }
+        public int CamHeight { get { return _cam != null ? _cam.height : 0; } }
+
+        /// <summary>测试台：强制开手势识别（参数源里可能把 gesture 关掉了）。</summary>
+        public void EnableGestures()
+        {
+            if (_endpoint != null) _endpoint.gesture = true;
+        }
+
+        /// <summary>测试台：把同一台摄像头切到另一个模块/感应区，切换前给旧区补一条 leave。</summary>
+        public void SetTarget(string sensorId, string zone)
+        {
+            if (_present)
+            {
+                _present = false;
+                var p0 = CanvasPoint(_lastX, _lastY);
+                Emit("leave", ResolvedZone, p0.x, p0.y, true, 0.8f, ResolvedSensorId + "-cam-presence", null);
+            }
+            _sensorOverride = string.IsNullOrEmpty(sensorId) ? null : sensorId;
+            _zoneOverride = string.IsNullOrEmpty(zone) ? null : zone;
+            _history.Clear();
+            _raiseStartMs = 0;
+            _lastGestureMs = 0;
+        }
+
         public SensorCapabilities Capabilities
         {
             get
@@ -264,7 +299,7 @@ namespace GuilinEye.Hardware
                 if (!_present)
                 {
                     _present = true;
-                    Emit("presence", _endpoint.zone, 0f, 0f, false, 0.85f, TargetSensorId + "-cam-presence", null);
+                    Emit("presence", ResolvedZone, 0f, 0f, false, 0.85f, ResolvedSensorId + "-cam-presence", null);
                     Debug.Log("[Webcam:" + TargetSensorId + "] 进入感应区（前景占比 " + (ratio * 100f).ToString("F1") + "%）");
                 }
 
@@ -272,7 +307,7 @@ namespace GuilinEye.Hardware
                 {
                     _lastPointMs = now;
                     var p = CanvasPoint(nx, ny);
-                    Emit("point", _endpoint.zone, p.x, p.y, true, 0.8f, TargetSensorId + "-cam-0", null);
+                    Emit("point", ResolvedZone, p.x, p.y, true, 0.8f, ResolvedSensorId + "-cam-0", null);
                 }
 
                 if (_endpoint.gesture)
@@ -284,7 +319,7 @@ namespace GuilinEye.Hardware
                 _history.Clear();
                 _raiseStartMs = 0;
                 var p = CanvasPoint(_lastX, _lastY);
-                Emit("leave", _endpoint.zone, p.x, p.y, true, 0.8f, TargetSensorId + "-cam-presence", null);
+                Emit("leave", ResolvedZone, p.x, p.y, true, 0.8f, ResolvedSensorId + "-cam-presence", null);
                 Debug.Log("[Webcam:" + TargetSensorId + "] 离开感应区");
             }
         }
@@ -304,7 +339,7 @@ namespace GuilinEye.Hardware
                     _lastGestureMs = now;
                     _history.Clear();
                     var p = CanvasPoint(nx, ny);
-                    Emit("gesture", _endpoint.zone, p.x, p.y, true, 0.78f, TargetSensorId + "-cam-gesture", "raise_hands");
+                    Emit("gesture", ResolvedZone, p.x, p.y, true, 0.78f, ResolvedSensorId + "-cam-gesture", "raise_hands");
                     Debug.Log("[Webcam:" + TargetSensorId + "] 手势：raise_hands（双手上举）");
                     return;
                 }
@@ -326,7 +361,7 @@ namespace GuilinEye.Hardware
                     _lastGestureMs = now;
                     _history.Clear();
                     var p = CanvasPoint(nx, ny);
-                    Emit("gesture", _endpoint.zone, p.x, p.y, true, 0.75f, TargetSensorId + "-cam-gesture", "jump");
+                    Emit("gesture", ResolvedZone, p.x, p.y, true, 0.75f, ResolvedSensorId + "-cam-gesture", "jump");
                     Debug.Log("[Webcam:" + TargetSensorId + "] 手势：jump（跳跃）");
                     return;
                 }
@@ -353,7 +388,7 @@ namespace GuilinEye.Hardware
                 _lastGestureMs = now;
                 _history.Clear();
                 var p = CanvasPoint(nx, ny);
-                Emit("gesture", _endpoint.zone, p.x, p.y, true, 0.78f, TargetSensorId + "-cam-gesture", "wave");
+                Emit("gesture", ResolvedZone, p.x, p.y, true, 0.78f, ResolvedSensorId + "-cam-gesture", "wave");
                 Debug.Log("[Webcam:" + TargetSensorId + "] 手势：wave（左右挥手，往复 " + reversals + " 次）");
                 return;
             }
@@ -370,7 +405,7 @@ namespace GuilinEye.Hardware
                     _lastGestureMs = now;
                     _history.Clear();
                     var p = CanvasPoint(nx, ny);
-                    Emit("gesture", _endpoint.zone, p.x, p.y, true, 0.78f, TargetSensorId + "-cam-gesture", g);
+                    Emit("gesture", ResolvedZone, p.x, p.y, true, 0.78f, ResolvedSensorId + "-cam-gesture", g);
                     Debug.Log("[Webcam:" + TargetSensorId + "] 手势：" + g + "（横向划动）");
                     return;
                 }
@@ -379,7 +414,7 @@ namespace GuilinEye.Hardware
 
         Vector2 CanvasPoint(float nx, float ny)
         {
-            var zone = ConfigDatabase.GetZone(_endpoint.zone);
+            var zone = ConfigDatabase.GetZone(ResolvedZone);
             if (zone == null || zone.rect == null) return new Vector2(nx * 1000f, ny * 1000f);
             var x = zone.rect.x + nx * zone.rect.w;
             var y = zone.rect.y + (1f - ny) * zone.rect.h;
@@ -391,9 +426,9 @@ namespace GuilinEye.Hardware
             if (_emit == null) return;
             _emit(new SensorEvent
             {
-                sensorId = TargetSensorId,
+                sensorId = ResolvedSensorId,
                 type = type,
-                zoneId = string.IsNullOrEmpty(zone) ? TargetSensorId : zone,
+                zoneId = string.IsNullOrEmpty(zone) ? ResolvedSensorId : zone,
                 x = x,
                 y = y,
                 hasPosition = hasPosition,
@@ -416,7 +451,7 @@ namespace GuilinEye.Hardware
             {
                 _present = false;
                 var p = CanvasPoint(_lastX, _lastY);
-                Emit("leave", _endpoint.zone, p.x, p.y, true, 0.8f, TargetSensorId + "-cam-presence", null);
+                Emit("leave", ResolvedZone, p.x, p.y, true, 0.8f, ResolvedSensorId + "-cam-presence", null);
                 Debug.Log("[Webcam:" + TargetSensorId + "] 关闭摄像头，补发离场");
             }
             _running = false;

@@ -21,11 +21,27 @@ namespace GuilinEye.Editor
         /// <summary>批处理入口：-executeMethod GuilinEye.Editor.BuildVenuePlayer.BuildBatch</summary>
         public static void BuildBatch()
         {
-            var ok = BuildInternal();
+            var ok = BuildInternal(false);
             EditorApplication.Exit(ok ? 0 : 1);
         }
 
-        static bool BuildInternal()
+        /// <summary>测试台一键构建：输出到 build/GuilinEye_Test，并写入 StreamingAssets/test-mode.json。</summary>
+        [MenuItem("桂林之眼/7. 构建 Windows 测试台（鼠标+摄像头）", false, 7)]
+        public static void BuildTestFromMenu()
+        {
+            var ok = BuildInternal(true);
+            EditorUtility.DisplayDialog(ok ? "测试台构建完成" : "测试台构建失败",
+                ok ? "播放器已输出到 build/GuilinEye_Test" : "查看 Console 构建日志", "关闭");
+        }
+
+        /// <summary>批处理入口：-executeMethod GuilinEye.Editor.BuildVenuePlayer.BuildTestBatch</summary>
+        public static void BuildTestBatch()
+        {
+            var ok = BuildInternal(true);
+            EditorApplication.Exit(ok ? 0 : 1);
+        }
+
+        static bool BuildInternal(bool test = false)
         {
             SceneBootstrapper.BuildAll();
             var scenes = CollectScenes();
@@ -43,10 +59,10 @@ namespace GuilinEye.Editor
             PlayerSettings.resizableWindow = true;
             PlayerSettings.runInBackground = true;
 
-            var outDir = Path.GetFullPath(Path.Combine(Application.dataPath, "../../../build/GuilinEye_Windows"));
+            var outDir = Path.GetFullPath(Path.Combine(Application.dataPath, "../../../build/" + (test ? "GuilinEye_Test" : "GuilinEye_Windows")));
             Directory.CreateDirectory(outDir);
             var exe = Path.Combine(outDir, "GuilinEye.exe");
-            var dev = Environment.GetEnvironmentVariable("GUILINEYE_DEV_BUILD") == "1";
+            var dev = !test && Environment.GetEnvironmentVariable("GUILINEYE_DEV_BUILD") == "1";
             var options = new BuildPlayerOptions
             {
                 scenes = scenes.ToArray(),
@@ -67,7 +83,19 @@ namespace GuilinEye.Editor
             }
             File.WriteAllText(Path.Combine(outDir, "BUILD_OK.txt"),
                 DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "\n" + exe + "\nscenes=" + scenes.Count +
-                "\ndevelopment=" + (dev ? "True" : "False") + "\n");
+                "\ndevelopment=" + (dev ? "True" : "False") + "\ntest=" + (test ? "True" : "False") + "\n");
+
+            if (test)
+            {
+                // 运行期开关：只有带这个文件的产物才装配鼠标雷达 + 单摄像头测试台。
+                var ss = Path.Combine(outDir, "GuilinEye_Data", "StreamingAssets");
+                Directory.CreateDirectory(ss);
+                var h5 = Environment.GetEnvironmentVariable("GUILINEYE_H5_BASE");
+                if (string.IsNullOrEmpty(h5)) h5 = "http://192.168.89.220:5099";
+                File.WriteAllText(Path.Combine(ss, "test-mode.json"),
+                    "{\n  \"enabled\": true,\n  \"h5\": \"" + h5 + "\",\n  \"note\": \"鼠标=雷达/红外触点，单摄像头=S1/S2/S3 体感\"\n}\n");
+                Debug.Log("[Build] 测试台开关已写入 " + Path.Combine(ss, "test-mode.json") + "  h5=" + h5);
+            }
             return true;
         }
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using GuilinEye.Core;
 using GuilinEye.Hardware;
 using GuilinEye.UI;
@@ -122,6 +123,12 @@ namespace GuilinEye.Installations
                     onlyModule = "";
                 }
             }
+        }
+
+        static bool TestModeEnabled()
+        {
+            try { return File.Exists(Path.Combine(Application.streamingAssetsPath, "test-mode.json")); }
+            catch { return false; }
         }
 
         bool AreaMatches(string area)
@@ -285,6 +292,16 @@ namespace GuilinEye.Installations
             {
                 var target = Modules.Count > 0 ? Modules[0] : null;
                 if (target != null) target.gameObject.AddComponent<ModuleHud>();
+            }
+
+            // 测试版：产物里带 StreamingAssets/test-mode.json 才启用鼠标雷达 + 单摄像头，正式版不受影响。
+            if (TestModeEnabled() && FindAnyObjectByType<TestRigHud>() == null)
+            {
+                var rig = new GameObject("TestRig");
+                DontDestroyOnLoad(rig);
+                rig.AddComponent<TestInputRouter>();
+                rig.AddComponent<TestRigHud>();
+                Debug.Log("[Boot] 测试台已启用：鼠标=雷达触点，单摄像头=S1/S2/S3");
             }
         }
     }
