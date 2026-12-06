@@ -301,6 +301,7 @@ namespace GuilinEye.Installations
                 DontDestroyOnLoad(rig);
                 rig.AddComponent<TestInputRouter>();
                 rig.AddComponent<TestRigHud>();
+                rig.AddComponent<VirtualRadar>();
                 Debug.Log("[Boot] 测试台已启用：鼠标=雷达触点，单摄像头=S1/S2/S3");
             }
         }

@@ -14,6 +14,8 @@ namespace GuilinEye.Modules.D02
         int _bursts;
         int _lastAutoBurstBucket = -1;
         float _reformAt = -1f;
+        string _dwellZone;
+        float _dwellAt = -99f;
         ParticleSystem _petalPs;
 
         protected override void BuildModule()
@@ -65,9 +67,22 @@ namespace GuilinEye.Modules.D02
 
         protected override void HandleSensor(InteractionConfig it, SensorEvent e)
         {
-            if (it.type != "floorStep" && e.type != "presence" && e.type != "count" && e.type != "jump") return;
+            if (e == null) return;
+            if (e.type != "presence" && e.type != "count" && e.type != "jump") return;
             var jump = (e.type == "jump" || (e.type == "presence" && e.count >= 3)) && it.jumpBurst;
+            if (!jump && IsDwellHeartbeat(e)) return;
             HandleAction(jump ? "jump" : "step", e);
+        }
+
+        bool IsDwellHeartbeat(SensorEvent e)
+        {
+            if (e == null) return false;
+            if (e.type != "presence" && e.type != "count") return false;
+            var now = Time.time;
+            if (e.zoneId == _dwellZone && now - _dwellAt < 1.2f) { _dwellAt = now; return true; }
+            _dwellZone = e.zoneId;
+            _dwellAt = now;
+            return false;
         }
 
         protected override void OnAction(string action, SensorEvent e)

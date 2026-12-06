@@ -47,7 +47,7 @@
       "source": "IR",
       "allowNoSource": true,
       "defaultZone": "F5",
-      "useGridZones": false,
+      "useGridZones": true,
       "gridCols": 3,
       "gridRows": 3,
       "flipX": false,

@@ -22,6 +22,8 @@ namespace GuilinEye.Modules.B01
         float _moonTargetX;
         float _moonResetAt = -1f;
         float _easterEggUntil = -1f;
+        float _lastMultiAt = -99f;
+        float _lastSweepAt = -99f;
         ParticleSystem _dripPs;
         ParticleSystem _dissolvePs;
 
@@ -146,8 +148,9 @@ namespace GuilinEye.Modules.B01
                         ids.Add(t.trackingId);
                     }
                 }
-                if (all && ids.Count == it.zones.Length)
+                if (all && ids.Count == it.zones.Length && Time.time - _lastMultiAt >= 8f)
                 {
+                    _lastMultiAt = Time.time;
                     _touches.Clear();
                     HandleAction(it.action, e);
                 }
@@ -178,7 +181,14 @@ namespace GuilinEye.Modules.B01
                 return;
             }
 
-            if (it.gesture == "sweep") { HandleAction(it.action, e); return; }
+            // 雷达持续按住时每隔几帧就有一点，掠过动作必须限频，否则一次经过会刷屏。
+            if (it.gesture == "sweep")
+            {
+                if (Time.time - _lastSweepAt < 1.2f) return;
+                _lastSweepAt = Time.time;
+                HandleAction(it.action, e);
+                return;
+            }
             base.HandleSensor(it, e);
         }
 

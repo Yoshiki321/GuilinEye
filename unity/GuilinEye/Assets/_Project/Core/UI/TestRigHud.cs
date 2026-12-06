@@ -188,6 +188,29 @@ namespace GuilinEye.UI
             }
             else GUILayout.Label("输入路由未启动", _small);
 
+            GUILayout.Space(4f);
+            GUILayout.Label("虚拟雷达（TUIO/UDP 灌包，不需要真雷达）", _title);
+            var vr = VirtualRadar.Instance;
+            GUILayout.BeginHorizontal();
+            DrawVrButton(vr, VirtualRadar.Scenario.B01, "B01 三卡同时");
+            DrawVrButton(vr, VirtualRadar.Scenario.B03, "B03 双人对战");
+            GUILayout.EndHorizontal();
+            GUILayout.BeginHorizontal();
+            DrawVrButton(vr, VirtualRadar.Scenario.Floor, "D 区三人");
+            DrawVrButton(vr, VirtualRadar.Scenario.All, "全部同时");
+            GUILayout.EndHorizontal();
+            GUILayout.Label(vr == null
+                ? "未挂载"
+                : ("当前 " + vr.Current + "   发包 " + vr.Packets + (string.IsNullOrEmpty(vr.LastError) ? "" : "   错误 " + vr.LastError)), _small);
+            GUILayout.Label("再点同一按钮即停；真雷达接上后关掉即可，RadarProvider 不改", _hint);
+
+            var synth = SyntheticCameraFeed.Instance;
+            if (GUILayout.Button(synth == null ? "合成双人画面（无摄像头验证多目标）" : "合成画面运行中 · 目标 " + (synth.Provider != null ? synth.Provider.BlobCount : 0), GUILayout.Height(22f)))
+            {
+                if (synth == null) SyntheticCameraFeed.InstanceOrAttach("F5");
+                else Destroy(synth.gameObject);
+            }
+
             DrawPreview(router);
 
             GUILayout.Space(4f);
@@ -204,8 +227,21 @@ namespace GuilinEye.UI
         static string CamLine(TestInputRouter r)
         {
             if (r == null) return "-";
-            if (r.CameraReady) return "在线" + (r.CameraPresent ? " · 检测到人" : " · 无人");
+            if (r.CameraReady)
+            {
+                var n = r.Webcam != null ? r.Webcam.BlobCount : 0;
+                return "在线" + (r.CameraPresent ? " · 目标 " + n : " · 无人");
+            }
             return "未就绪（本机无摄像头/被占用）";
+        }
+
+        static void DrawVrButton(VirtualRadar vr, VirtualRadar.Scenario s, string label)
+        {
+            if (vr == null) { GUILayout.Label("虚拟雷达未挂载", GUILayout.Width(144f)); return; }
+            var on = vr.Current == s;
+            if (on) label = "■ " + label;
+            if (GUILayout.Button(label, GUILayout.Width(216f), GUILayout.Height(22f)))
+                vr.Toggle(s);
         }
 
         void DrawModuleButton(ModuleConfig m, TestInputRouter router)

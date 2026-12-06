@@ -15,6 +15,8 @@ namespace GuilinEye.Modules.D04
         const float WaterLineLifeSec = 10f;
 
         readonly Dictionary<string, float> _lines = new Dictionary<string, float>();
+        string _dwellZone;
+        float _dwellAt = -99f;
         float _lastAll = -999f;
         float _fullGlowUntil = -1f;
         ParticleSystem _waterPs;
@@ -40,8 +42,25 @@ namespace GuilinEye.Modules.D04
 
         protected override void HandleSensor(InteractionConfig it, SensorEvent e)
         {
-            if (it.type != "floorSwipe" && e.type != "presence" && e.type != "count") return;
+            if (e == null) return;
+            if (e.type != "presence" && e.type != "count") return;
+            if (IsDwellHeartbeat(e))
+            {
+                if (e != null && !string.IsNullOrEmpty(e.zoneId)) _lines[e.zoneId] = Time.time;
+                return;
+            }
             HandleAction("swipe", e);
+        }
+
+        bool IsDwellHeartbeat(SensorEvent e)
+        {
+            if (e == null) return false;
+            if (e.type != "presence" && e.type != "count") return false;
+            var now = Time.time;
+            if (e.zoneId == _dwellZone && now - _dwellAt < 1.2f) { _dwellAt = now; return true; }
+            _dwellZone = e.zoneId;
+            _dwellAt = now;
+            return false;
         }
 
         protected override void OnAction(string action, SensorEvent e)

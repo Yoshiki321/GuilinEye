@@ -203,6 +203,10 @@ namespace GuilinEye.Hardware
 
             if (GuilinEye.UI.TestRigHud.GuiBlocking) return;
 
+            // 窗口失焦时 Input.mousePosition 会退化到 (0,0)，射线照样能打到画布角落，
+            // 结果就是“人没碰，D 区却在每 0.5s 踩一脚”。失焦一律不发虚拟触点。
+            if (!Application.isFocused) return;
+
             UpdateHover();
 
             if (Input.GetMouseButtonDown(0)) BeginDrag(0);

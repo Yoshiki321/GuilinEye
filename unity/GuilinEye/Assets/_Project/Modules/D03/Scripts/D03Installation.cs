@@ -17,6 +17,8 @@ namespace GuilinEye.Modules.D03
         const float BoostDurationSec = 8f;
 
         readonly Dictionary<string, float> _feet = new Dictionary<string, float>();
+        string _dwellZone;
+        float _dwellAt = -99f;
         bool _boosted;
         float _boostStart = -1f;
         float _extraRise;
@@ -62,8 +64,26 @@ namespace GuilinEye.Modules.D03
 
         protected override void HandleSensor(InteractionConfig it, SensorEvent e)
         {
-            if (it.type != "floorStep" && e.type != "presence" && e.type != "count") return;
+            if (e == null) return;
+            if (e.type != "presence" && e.type != "count") return;
+            // 站立心跳只续“这只脚还在这里”的时间戳，不重复计一次踩踏。
+            if (IsDwellHeartbeat(e))
+            {
+                if (e != null && !string.IsNullOrEmpty(e.zoneId)) _feet[e.zoneId] = Time.time;
+                return;
+            }
             HandleAction("step", e);
+        }
+
+        bool IsDwellHeartbeat(SensorEvent e)
+        {
+            if (e == null) return false;
+            if (e.type != "presence" && e.type != "count") return false;
+            var now = Time.time;
+            if (e.zoneId == _dwellZone && now - _dwellAt < 1.2f) { _dwellAt = now; return true; }
+            _dwellZone = e.zoneId;
+            _dwellAt = now;
+            return false;
         }
 
         protected override void OnAction(string action, SensorEvent e)

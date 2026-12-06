@@ -16,6 +16,8 @@ namespace GuilinEye.Modules.D01
         float _rippleHideAt = -1f;
         float _standStart = -1f;
         float _lastStepAt = -999f;
+        string _dwellZone;
+        float _dwellAt = -99f;
         ParticleSystem _ripplePs;
 
         protected override void BuildModule()
@@ -75,8 +77,25 @@ namespace GuilinEye.Modules.D01
 
         protected override void HandleSensor(InteractionConfig it, SensorEvent e)
         {
-            if (it.type != "floorStep" && e.type != "presence" && e.type != "count") return;
+            // 注意：以前写成 it.type != "floorStep" 再用 && 串联，floorStep 交互会把
+            // 10Hz 的 point 也当踩踏；这里只认“进入/计数”这类电平事件。
+            if (e == null) return;
+            if (e.type != "presence" && e.type != "count" && e.type != "step") return;
+            // IR/测试台每 0.5s 一次的 presence 是“站在这里”的持续信号，不是又踩了一脚。
+            // 同一格 1.2s 内的重复只续站立计时，不重复计数/涟漪。
+            if (IsDwellHeartbeat(e)) { _lastStepAt = Time.time; return; }
             HandleAction("step", e);
+        }
+
+        bool IsDwellHeartbeat(SensorEvent e)
+        {
+            if (e == null) return false;
+            if (e.type != "presence" && e.type != "count") return false;
+            var now = Time.time;
+            if (e.zoneId == _dwellZone && now - _dwellAt < 1.2f) { _dwellAt = now; return true; }
+            _dwellZone = e.zoneId;
+            _dwellAt = now;
+            return false;
         }
 
         protected override void OnAction(string action, SensorEvent e)
