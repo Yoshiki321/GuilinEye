@@ -211,6 +211,8 @@ namespace GuilinEye.Hardware
             var hub = SensorHub.Instance;
             if (hub == null) return false;
             var primary = hub.Get(TargetSensorId);
+            // 测试版的 S1/S2/S3 是虚拟深度相机，不是真硬件，普通摄像头不该为它让路。
+            if (primary is VirtualFemtoProvider) return false;
             return primary != null && primary.Online;
         }
 

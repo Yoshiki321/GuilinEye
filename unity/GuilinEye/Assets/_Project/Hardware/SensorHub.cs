@@ -55,9 +55,23 @@ namespace GuilinEye.Hardware
         void BuildProviders()
         {
             if (MockMode) Register(new MockSensorProvider());
-            Register(new FemtoBoltProvider("S1"));
-            Register(new FemtoBoltProvider("S2"));
-            Register(new FemtoBoltProvider("S3"));
+            // 测试版：S1/S2/S3 由虚拟深度相机代替，走同一个 ISensorProvider 注册位。
+            // 正式版（无 test-mode.json）仍然挂真 FemtoBoltProvider，软件层无感知。
+            var testRig = System.IO.File.Exists(
+                System.IO.Path.Combine(Application.streamingAssetsPath, "test-mode.json"));
+            if (testRig)
+            {
+                Register(new VirtualFemtoProvider("S1", "C01"));
+                Register(new VirtualFemtoProvider("S2", "C02"));
+                Register(new VirtualFemtoProvider("S3", "S3-ENTRY"));
+                Debug.Log("[SensorHub] 测试版：S1/S2/S3 使用虚拟深度相机（接口与真 Femto 相同）");
+            }
+            else
+            {
+                Register(new FemtoBoltProvider("S1"));
+                Register(new FemtoBoltProvider("S2"));
+                Register(new FemtoBoltProvider("S3"));
+            }
             Register(new RadarProvider("R1"));
             Register(new RadarProvider("R2"));
             Register(new InfraredProvider());
@@ -119,6 +133,7 @@ namespace GuilinEye.Hardware
         public void Emit(SensorEvent e)
         {
             if (e == null) return;
+            if (string.IsNullOrEmpty(e.kind)) e.kind = SensorKinds.Of(e.type);
             if (string.IsNullOrEmpty(e.trackingId)) e.trackingId = e.sensorId + "-" + e.zoneId;
             if (e.timestampMs == 0) e.timestampMs = (long)(Time.realtimeSinceStartup * 1000);
             for (var i = 0; i < _subscribers.Count; i++)

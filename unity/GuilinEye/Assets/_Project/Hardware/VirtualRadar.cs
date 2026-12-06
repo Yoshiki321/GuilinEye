@@ -19,7 +19,7 @@ namespace GuilinEye.Hardware
     {
         public static VirtualRadar Instance { get; private set; }
 
-        public enum Scenario { Off, B01, B03, Floor, All }
+        public enum Scenario { Off, B01, B03, Floor, A04, B02, D03, All }
 
         struct Cursor
         {
@@ -72,6 +72,9 @@ namespace GuilinEye.Hardware
                 _udp = new UdpClient();
                 _running = true;
                 _scenario = s;
+                // 开场景前先发一帧“空 alive”，把上一次场景残留的光标全部释掉。
+                // 否则真实 InfraredProvider 认为人还站在原地，不会重新发 presence（D02/D05 会漏测）。
+                SendClear();
                 _thread = new Thread(Loop) { IsBackground = true, Name = "VirtualRadar" };
                 _thread.Start();
                 Debug.Log("[VirtualRadar] 启动 " + s + " → TUIO/UDP 127.0.0.1:" + RadarPort + "/" + IrPort);
@@ -95,6 +98,8 @@ namespace GuilinEye.Hardware
             }
             if (_udp != null)
             {
+                // 停场景时也清空 alive，让下游收到 leave，避免“人一直站在原地”的假状态。
+                SendClear();
                 try { _udp.Close(); } catch { }
                 _udp = null;
             }
@@ -113,10 +118,16 @@ namespace GuilinEye.Hardware
                 {
                     if (_scenario == Scenario.B01 || _scenario == Scenario.All)
                         Send(RadarPort, "R1", B01Cursors(t));
+                    if (_scenario == Scenario.A04)
+                        Send(RadarPort, "R1", Single(41, 0.076f, 0.50f));
+                    if (_scenario == Scenario.B02)
+                        Send(RadarPort, "R1", Single(44, 0.626f, 0.50f));   // T4-MIFEN 中心
                     if (_scenario == Scenario.B03 || _scenario == Scenario.All)
                         Send(RadarPort, "R2", B03Cursors(t));
                     if (_scenario == Scenario.Floor || _scenario == Scenario.All)
                         Send(IrPort, "IR", FloorCursors(t));
+                    if (_scenario == Scenario.D03)
+                        Send(IrPort, "IR", D03Cursors(t));
                 }
                 catch (Exception e)
                 {
@@ -162,6 +173,42 @@ namespace GuilinEye.Hardware
                 new Cursor(62, 0.50f, 0.50f),                     // F5
                 new Cursor(63, 0.83f - wob, 0.83f - wob)          // F9
             };
+        }
+
+        /// <summary>D03：只踩 F4/F5/F6 三格（中间一行），验证“踩中间成线”的判定。</summary>
+        static List<Cursor> D03Cursors(float t)
+        {
+            var wob = (float)Math.Sin(t * 1.4) * 0.03f;
+            return new List<Cursor>
+            {
+                new Cursor(71, 0.17f + wob, 0.50f),               // F4
+                new Cursor(72, 0.50f, 0.50f),                      // F5
+                new Cursor(73, 0.83f - wob, 0.50f)                 // F6
+            };
+        }
+
+        static List<Cursor> Single(int id, float nx, float ny)
+        {
+            return new List<Cursor> { new Cursor(id, nx, ny) };
+        }
+
+        void SendClear()
+        {
+            if (_udp == null) return;
+            SendEmpty(RadarPort, "R1");
+            SendEmpty(RadarPort, "R2");
+            SendEmpty(IrPort, "IR");
+        }
+
+        void SendEmpty(int port, string source)
+        {
+            try
+            {
+                var bytes = Encoding.UTF8.GetBytes("/tuio/2Dcur source " + source + "\n/tuio/2Dcur alive\n");
+                _udp.Send(bytes, bytes.Length, new IPEndPoint(IPAddress.Loopback, port));
+                Interlocked.Increment(ref _packets);
+            }
+            catch (Exception e) { _lastError = e.Message; }
         }
 
         void Send(int port, string source, List<Cursor> cursors)

@@ -24,6 +24,7 @@ namespace GuilinEye.UI
         void Start()
         {
             if (ConfigDatabase.Installations == null) ConfigDatabase.Load();
+            if (HasArg("-hwTest")) { HwCoverageRunner.Attach().Begin(CaptureDir()); return; }
             if (HasArg("-vrTest")) { StartCoroutine(VrTest()); return; }
             _order.Add("Entrance");
             _order.Add("Education");
@@ -163,7 +164,7 @@ namespace GuilinEye.UI
 
         public static bool Requested()
         {
-            return HasArg("-capture") || HasArg("-autoInject") || HasArg("-vrTest");
+            return HasArg("-capture") || HasArg("-autoInject") || HasArg("-vrTest") || HasArg("-hwTest");
         }
 
         static bool HasArg(string name)

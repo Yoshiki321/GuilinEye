@@ -8,7 +8,8 @@ namespace GuilinEye.Hardware
     public class SensorEvent
     {
         public string sensorId;
-        public string type;      // presence / enter / leave / point / touch / count
+        public string type;      // 适配器原始类型：presence / leave / point / touch / count / gesture
+        public string kind;      // 硬件层出口语义（由 SensorHub 统一归一，软件层只应依赖这个字段）
         public string zoneId;
         public float x, y;       // 画布 mm 坐标；无定位能力时为 0
         public float confidence = 1f;
@@ -17,6 +18,50 @@ namespace GuilinEye.Hardware
         public bool hasPosition;
         public int count;        // 仅 IR count 事件使用；其它事件为 0
         public string gesture;   // 可选手势细分：wave / swipe_left / swipe_right / raise_hands / jump
+    }
+
+    /// <summary>
+    /// 硬件层出口契约：不管上游是雷达 TUIO、红外开关量、Femto 深度流、普通摄像头还是虚拟设备，
+    /// 到 SensorHub 出口只允许这 5 种语义。适配器可以保留自己的原始 type，但必须能被 Of() 归一。
+    /// 软件层（模块）只依赖 kind + zoneId + x/y(mm) + trackingId + count + gesture。
+    /// </summary>
+    public static class SensorKinds
+    {
+        public const string Presence = "presence";
+        public const string Point = "point";
+        public const string Gesture = "gesture";
+        public const string Leave = "leave";
+        public const string Count = "count";
+
+        public static string Of(string rawType)
+        {
+            switch (rawType)
+            {
+                case null:
+                case "":
+                case "presence":
+                case "enter":
+                case "present":
+                case "floorStep":
+                case "step":
+                    return Presence;
+                case "point":
+                case "touch":
+                case "hotspot":
+                case "cursor":
+                    return Point;
+                case "gesture":
+                case "swipe":
+                    return Gesture;
+                case "leave":
+                case "exit":
+                    return Leave;
+                case "count":
+                    return Count;
+                default:
+                    return rawType;
+            }
+        }
     }
 
     [Serializable]
