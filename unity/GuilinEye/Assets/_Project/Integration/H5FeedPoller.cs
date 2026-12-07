@@ -120,6 +120,22 @@ namespace GuilinEye.Integration
             if (_running) return;
             var env = Environment.GetEnvironmentVariable("VENUE_API_URL");
             if (!string.IsNullOrEmpty(env)) baseUrl = env.TrimEnd('/');
+            else
+            {
+                // 测试包在 StreamingAssets/test-mode.json 里写了 h5 地址（二维码同源），
+                // 默认 8080 只适用于按 README 单机起服务的正式机。
+                try
+                {
+                    var tm = System.IO.Path.Combine(Application.streamingAssetsPath, "test-mode.json");
+                    if (System.IO.File.Exists(tm))
+                    {
+                        var m = System.Text.RegularExpressions.Regex.Match(
+                            System.IO.File.ReadAllText(tm), "\"h5\"\\s*:\\s*\"([^\"]+)\"");
+                        if (m.Success) baseUrl = m.Groups[1].Value.TrimEnd('/');
+                    }
+                }
+                catch (Exception) { }
+            }
             _client = JsonHttpClient.Instance;
             if (_client == null)
             {

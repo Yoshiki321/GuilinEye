@@ -596,6 +596,18 @@ class Handler(BaseHTTPRequestHandler):
         })
 
     def c05_create(self, data):
+        sku = str(data.get("skuId", "") or "")
+        pattern = str(data.get("pattern", "tuanshan") or "tuanshan")
+        color = str(data.get("color", "shilv") or "shilv")
+        size = str(data.get("size", "M") or "M")
+        if sku not in ("tuanshan", "silk", "postcard", "ornament"):
+            raise ApiError("bad_sku", "skuId 不在 c05/catalog 内")
+        if pattern not in ("tuanshan", "stone", "elephant", "river"):
+            raise ApiError("bad_pattern", "pattern 不在 c05/catalog 内")
+        if color not in ("shilv", "zhusha"):
+            raise ApiError("bad_color", "color 不在 c05/catalog 内")
+        if size not in ("S", "M", "L"):
+            raise ApiError("bad_size", "size 不在 c05/catalog 内")
         with DB_LOCK:
             conn = connect(self.db_path)
             try:

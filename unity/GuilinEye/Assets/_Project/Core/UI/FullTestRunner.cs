@@ -530,9 +530,15 @@ namespace GuilinEye.UI
             var frames = 0;
             var lastFrames = Time.frameCount;
             var lastSample = Time.realtimeSinceStartup;
-            var minFps = 999f;
+            var minFps = float.MaxValue;
             var maxMem = 0f;
+            var samples = 0;
             var sceneIndex = -1;
+            // 压测必须锁 60fps：隐藏窗口下 Unity 会跑数千 fps，minFps 就失去意义。
+            var prevTarget = Application.targetFrameRate;
+            var prevVsync = QualitySettings.vSyncCount;
+            Application.targetFrameRate = 60;
+            QualitySettings.vSyncCount = 0;
 
             while (Time.realtimeSinceStartup - start < total)
             {
@@ -558,9 +564,10 @@ namespace GuilinEye.UI
                     var fps = (Time.frameCount - lastFrames) / (now - lastSample);
                     lastFrames = Time.frameCount;
                     lastSample = now;
-                    var mem = GC.GetTotalMemory(false) / (1024f * 1024f);
+                    var mem = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() / (1024f * 1024f);
                     if (fps < minFps) minFps = fps;
                     if (mem > maxMem) maxMem = mem;
+                    samples++;
                     csv.AppendLine(string.Format("{0:F0},{1},{2:F1},{3:F1},{4},{5}",
                         now - start, scenes[sceneIndex % scenes.Length], fps, mem, _exceptions, ev != null ? ev.Emitted : 0));
                 }
@@ -568,12 +575,14 @@ namespace GuilinEye.UI
             }
 
             ev.Stop();
+            Application.targetFrameRate = prevTarget;
+            QualitySettings.vSyncCount = prevVsync;
             var path = Path.Combine(_dir, "soak.csv");
             File.WriteAllText(path, csv.ToString(), new UTF8Encoding(false));
             var row = NewRow("30 分钟长稳", "全部", "四分区轮转 + 持续事件", "0 异常 / 最低 FPS / 峰值内存");
             row.actions = _exceptions;
-            row.verdict = _exceptions == 0 && minFps > 20f ? "PASS" : "FAIL";
-            row.note = "minFps=" + minFps.ToString("F1") + " maxMemMB=" + maxMem.ToString("F1") + " exceptions=" + _exceptions;
+            row.verdict = _exceptions == 0 && samples > 0 && minFps > 20f ? "PASS" : "FAIL";
+            row.note = "minFps=" + minFps.ToString("F1") + " maxMemMB=" + maxMem.ToString("F1") + " samples=" + samples + " exceptions=" + _exceptions;
             _rows.Add(row);
         }
 
