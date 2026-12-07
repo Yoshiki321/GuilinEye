@@ -109,6 +109,7 @@ namespace GuilinEye.Core
                 return;
             }
             PlayCue(action);
+            ModuleProbe.Record(Id, action);
             OnAction(action, e);
         }
 

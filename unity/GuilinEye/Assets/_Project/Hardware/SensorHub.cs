@@ -64,7 +64,8 @@ namespace GuilinEye.Hardware
                 Register(new VirtualFemtoProvider("S1", "C01"));
                 Register(new VirtualFemtoProvider("S2", "C02"));
                 Register(new VirtualFemtoProvider("S3", "S3-ENTRY"));
-                Debug.Log("[SensorHub] 测试版：S1/S2/S3 使用虚拟深度相机（接口与真 Femto 相同）");
+                Register(new VirtualSensorProvider());
+                Debug.Log("[SensorHub] 测试版：S1/S2/S3 使用虚拟深度相机（接口与真 Femto 相同），另挂 VT 通用虚拟传感器");
             }
             else
             {

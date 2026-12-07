@@ -24,6 +24,14 @@ namespace GuilinEye.UI
         void Start()
         {
             if (ConfigDatabase.Installations == null) ConfigDatabase.Load();
+            if (HasArg("-suite"))
+            {
+                var suite = ArgValue("-suite", "matrix");
+                var minutes = 30f;
+                float.TryParse(ArgValue("-soakMinutes", "30"), out minutes);
+                FullTestRunner.Attach().Begin(suite, CaptureDir(), minutes);
+                return;
+            }
             if (HasArg("-hwTest")) { HwCoverageRunner.Attach().Begin(CaptureDir()); return; }
             if (HasArg("-vrTest")) { StartCoroutine(VrTest()); return; }
             _order.Add("Entrance");
@@ -164,7 +172,7 @@ namespace GuilinEye.UI
 
         public static bool Requested()
         {
-            return HasArg("-capture") || HasArg("-autoInject") || HasArg("-vrTest") || HasArg("-hwTest");
+            return HasArg("-capture") || HasArg("-autoInject") || HasArg("-vrTest") || HasArg("-hwTest") || HasArg("-suite");
         }
 
         static bool HasArg(string name)

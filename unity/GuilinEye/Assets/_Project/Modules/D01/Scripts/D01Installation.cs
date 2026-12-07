@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using GuilinEye.Core;
 using GuilinEye.Hardware;
@@ -16,8 +17,9 @@ namespace GuilinEye.Modules.D01
         float _rippleHideAt = -1f;
         float _standStart = -1f;
         float _lastStepAt = -999f;
-        string _dwellZone;
-        float _dwellAt = -99f;
+        readonly Dictionary<string, float> _dwellAt = new Dictionary<string, float>();
+        float _lastStandRingAt = -99f;
+        string _lastZone;
         ParticleSystem _ripplePs;
 
         protected override void BuildModule()
@@ -48,6 +50,18 @@ namespace GuilinEye.Modules.D01
             if (Clock == null || Clock.Current == null || Clock.Current.id != "D01") return;
             var local = Clock.SegmentLocal;
             ApplySeason(local);
+
+            // 连续站立 3s：由心跳维持 _lastStepAt，不依赖“下一脚”才结算。
+            if (_standStart > 0f && Time.time - _lastStepAt < 0.8f &&
+                Time.time - _standStart >= 3f && Time.time - _lastStandRingAt >= 5f)
+            {
+                _lastStandRingAt = Time.time;
+                _standStart = Time.time;
+                if (_ripplePs != null) _ripplePs.Emit(110);
+                var zone = string.IsNullOrEmpty(_lastZone) ? "F5" : _lastZone;
+                Publish("standRing", zone);
+                Log("站立 3s 光环（800mm）@" + zone);
+            }
 
             // 前 30s 慢推缩放，110—120s 定格 10s
             if (local < 30f)
@@ -92,9 +106,12 @@ namespace GuilinEye.Modules.D01
             if (e == null) return false;
             if (e.type != "presence" && e.type != "count") return false;
             var now = Time.time;
-            if (e.zoneId == _dwellZone && now - _dwellAt < 1.2f) { _dwellAt = now; return true; }
-            _dwellZone = e.zoneId;
-            _dwellAt = now;
+            var key = e.zoneId ?? "";
+            float last;
+            // 按格分别记心跳：F1/F5/F9 同时有人时，各格的重复 presence 都要被抑制；
+            // 只记“最后一格”会让多人同时在場时每秒计十几脚。
+            if (_dwellAt.TryGetValue(key, out last) && now - last < 1.2f) { _dwellAt[key] = now; return true; }
+            _dwellAt[key] = now;
             return false;
         }
 
@@ -105,23 +122,14 @@ namespace GuilinEye.Modules.D01
             var now = Time.time;
             if (now - _lastStepAt > 1.5f) _standStart = now;
             _lastStepAt = now;
+            if (e != null && !string.IsNullOrEmpty(e.zoneId)) _lastZone = e.zoneId;
 
             FadeLayer("涟漪", true, 0.88f, 0.25f);
             _rippleHideAt = now + 2.0f;
             if (_ripplePs != null) _ripplePs.Emit(40);
 
-            if (_standStart > 0f && now - _standStart >= 3.0f)
-            {
-                _standStart = now;
-                if (_ripplePs != null) _ripplePs.Emit(110);
-                Publish("standRing", e != null ? e.zoneId : "F5");
-                Log("站立 3s 光环（800mm）@" + (e != null ? e.zoneId : "-"));
-            }
-            else
-            {
-                Publish("step", e != null ? e.zoneId : "F5");
-                Log("踩踏 " + (e != null ? e.zoneId : "-") + "：同心涟漪 ≤0.3s，2s 消散（累计 " + _steps + "）");
-            }
+            Publish("step", e != null ? e.zoneId : "F5");
+            Log("踩踏 " + (e != null ? e.zoneId : "-") + "：同心涟漪 ≤0.3s，2s 消散（累计 " + _steps + "）");
         }
     }
 }

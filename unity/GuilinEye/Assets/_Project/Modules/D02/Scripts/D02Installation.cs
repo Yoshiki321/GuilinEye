@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using GuilinEye.Core;
 using GuilinEye.Hardware;
@@ -14,8 +15,7 @@ namespace GuilinEye.Modules.D02
         int _bursts;
         int _lastAutoBurstBucket = -1;
         float _reformAt = -1f;
-        string _dwellZone;
-        float _dwellAt = -99f;
+        readonly Dictionary<string, float> _dwellAt = new Dictionary<string, float>();
         ParticleSystem _petalPs;
 
         protected override void BuildModule()
@@ -79,9 +79,10 @@ namespace GuilinEye.Modules.D02
             if (e == null) return false;
             if (e.type != "presence" && e.type != "count") return false;
             var now = Time.time;
-            if (e.zoneId == _dwellZone && now - _dwellAt < 1.2f) { _dwellAt = now; return true; }
-            _dwellZone = e.zoneId;
-            _dwellAt = now;
+            var key = e.zoneId ?? "";
+            float last;
+            if (_dwellAt.TryGetValue(key, out last) && now - last < 1.2f) { _dwellAt[key] = now; return true; }
+            _dwellAt[key] = now;
             return false;
         }
 
