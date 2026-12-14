@@ -8,12 +8,14 @@ namespace GuilinEye.Modules.A03
 {
     /// <summary>
     /// A-03 古人招手（正式版）：
-    /// - 60s 循环（前 15s 四段动作：作揖 4s / 内指 4s / 让路 4s / 入洞 3s；15—60s 静候）
-    /// - S3 触发或联动 a03.greet 时立即中断当前相位、插播 15s 迎客作揖演出，结束后精准恢复原 60s 循环相位
+    /// - 90s 循环（前 15s 四段动作：作揖 4s / 内指 4s / 让路 4s / 入洞 3s；15—90s 静候）
+    /// - S3 触发或联动 a03.greet 时立即中断当前相位、插播 15s 迎客作揖演出，结束后精准恢复原 90s 循环相位，
+    ///   并派发 a03.enterCaveCompleted（payload=run 号）：A01 据此切下一幕，A04 于 +4s 接续入卷。
     /// </summary>
     public sealed class A03Installation : ModuleKit
     {
         IDisposable _greetSub;
+        int _greetRun;
         float _interruptStart = -1f;
         float _interruptUntil = -1f;
         double _savedCycleSeconds;
@@ -47,6 +49,7 @@ namespace GuilinEye.Modules.A03
             if (action != "greet") return;
             if (Time.time < _interruptUntil) return;
 
+            _greetRun++;
             _savedCycleSeconds = Clock != null ? Clock.ShowSeconds : 0.0;
             if (Clock != null) Clock.SetPaused(true);
             _interruptStart = Time.time;
@@ -55,7 +58,7 @@ namespace GuilinEye.Modules.A03
             FadeLayer("古人", true, 0.96f, 0.35f);
             FadeLayer("作揖", true, 0.88f, 0.35f);
             Publish("greet.interrupt", _savedCycleSeconds);
-            Log("插播作揖迎客 15s（保存原相位 " + _savedCycleSeconds.ToString("F1") + "s），动作结束回 60s 循环");
+            Log("插播作揖迎客 15s（保存原相位 " + _savedCycleSeconds.ToString("F1") + "s），动作结束回 90s 循环");
         }
 
         protected override void OnModuleTick(float showSeconds, float deltaSeconds)
@@ -77,13 +80,15 @@ namespace GuilinEye.Modules.A03
                         Clock.SetPaused(false);
                     }
                     SetState(ModuleState.Active);
-                    Log("插播结束，精准恢复 60s 循环相位 " + _savedCycleSeconds.ToString("F1") + "s");
+                    VenueBus.Publish("a03.enterCaveCompleted", Id, _greetRun);
+                    Log("插播结束，精准恢复 90s 循环相位 " + _savedCycleSeconds.ToString("F1") + "s，已派发入洞完成 run=" + _greetRun);
                 }
                 return;
             }
 
-            // 正常 60s 循环：前 15s 执行四段动作，15—60s 静候微呼吸
-            var cycleT = showSeconds % 60f;
+            // 正常 90s 循环：前 15s 执行四段动作，15—90s 静候微呼吸（周期取配置 cycle，不写死）
+            var cycle = Clock != null && Clock.Show != null && Clock.Show.cycle > 0f ? Clock.Show.cycle : 90f;
+            var cycleT = showSeconds % cycle;
             if (cycleT < 15f)
             {
                 ApplyPoseCurve(cycleT);
@@ -132,6 +137,12 @@ namespace GuilinEye.Modules.A03
                 SetLayerOffset("古人", new Vector3(Mathf.Lerp(-0.08f, 0.16f, k), 0f, 0f));
                 SetLayerScale("古人", Mathf.Lerp(1f, 0.90f, k));
             }
+        }
+
+        /// <summary>一次迎客后 90s 内不重复触发（与配置 cooldown 双保险）。</summary>
+        protected override float CooldownFor(string action)
+        {
+            return action == "greet" ? 90f : 0f;
         }
 
         protected override void OnDestroy()

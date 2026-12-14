@@ -269,7 +269,7 @@
       "type": "动",
       "position": "洞门左侧 1/4，高 1500 mm",
       "behavior": "作揖—抬手内指—侧身让路—转身入洞，四段 15 s",
-      "condition": "每 60 s 循环／S3 触发",
+      "condition": "每 90 s 循环／S3 触发",
       "asset": "PNG 序列 + 骨骼",
       "source": "乙方原创（3 动作复用）",
       "priority": "P1",

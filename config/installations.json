@@ -88,6 +88,7 @@
           "sensor": "S3",
           "zone": "S3-ENTRY",
           "response": 0.5,
+          "cooldown": 90,
           "interrupt": true,
           "resumePhase": true,
           "action": "greet"
@@ -95,7 +96,7 @@
       ],
       "particlesMax": 0,
       "artSlotPrefix": "A03",
-      "note": "四段 15s / 60s 循环；墨色 23302C"
+      "note": "四段 15s / 90s 循环；墨色 23302C"
     },
     {
       "id": "A04",

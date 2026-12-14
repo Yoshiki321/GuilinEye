@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using GuilinEye.Core;
 using GuilinEye.Hardware;
@@ -19,6 +20,67 @@ namespace GuilinEye.Modules.A04
         float _branchTargetX;
         string _activePhase = "";
         ParticleSystem _inkPs;
+
+        // A03 入洞事件接续：+4s 起本地 20s 时间轴（优先于 180s 循环行走相位）。
+        IDisposable _enterCaveSub;
+        int _lastEnterCaveRun = -1;
+        float _eventStartAt = -1f;
+        float _eventElapsed = -1f;
+        int _eventPhase = -1;
+
+        protected override void OnConfigured()
+        {
+            base.OnConfigured();
+            _enterCaveSub = VenueBus.Subscribe("a03.enterCaveCompleted", OnEnterCaveCompleted);
+        }
+
+        void OnEnterCaveCompleted(VenueEvent e)
+        {
+            if (e == null || !(e.payload is int)) return;
+            int run = (int)e.payload;
+            if (run == _lastEnterCaveRun) return;
+            _lastEnterCaveRun = run;
+            _eventStartAt = Time.time + 4f;
+            Log("收到 A03 入洞完成 run=" + run + "，4s 后北墙左端起卷");
+        }
+
+        void AdvanceEventTimeline(float deltaSeconds)
+        {
+            _eventElapsed += deltaSeconds;
+            float t = _eventElapsed;
+            if (t < 12f)
+            {
+                var x = Mathf.Lerp(-1.6f, 1.6f, Mathf.Clamp01(t / 12f));
+                SetLayerOffset("卷", new Vector3(x * 0.15f, 0f, 0f));
+            }
+            int phase = t < 12f ? 0 : (t < 16f ? 1 : 2);
+            if (phase != _eventPhase)
+            {
+                _eventPhase = phase;
+                if (phase == 0)
+                {
+                    FadeLayer("卷", true, MaxBlendAlpha, 0.6f);
+                    FadeLayer("入卷", false, 0f, 0.4f);
+                }
+                else if (phase == 1)
+                {
+                    FadeLayer("入卷", true, MaxBlendAlpha, 0.4f);
+                }
+                else
+                {
+                    FadeLayer("入卷", false, 0f, 1.8f);
+                    if (_inkPs != null) _inkPs.Emit(45);
+                    Log("入卷事件时间轴入壁：墨粒释放");
+                }
+            }
+            if (t >= 20f)
+            {
+                _eventElapsed = -1f;
+                _eventPhase = -1;
+                SetLayerOffset("卷", Vector3.zero);
+                Log("入卷事件时间轴结束（20s）");
+            }
+        }
 
         protected override void BuildModule()
         {
@@ -78,6 +140,20 @@ namespace GuilinEye.Modules.A04
 
         protected override void OnModuleTick(float showSeconds, float deltaSeconds)
         {
+            // A03 入洞 +4s 接续的 20s 事件时间轴优先于循环行走相位。
+            if (_eventStartAt >= 0f && Time.time >= _eventStartAt && _eventElapsed < 0f)
+            {
+                _eventStartAt = -1f;
+                _eventElapsed = 0f;
+                _eventPhase = -1;
+                Log("古人入卷事件时间轴开始（20s）");
+            }
+            if (_eventElapsed >= 0f)
+            {
+                AdvanceEventTimeline(deltaSeconds);
+                return;
+            }
+
             // 优先执行 R1 触发的 8s 迎客分支（4s 招手 + 4s 隐入石壁）
             if (_branchUntil > 0f)
             {
@@ -123,6 +199,12 @@ namespace GuilinEye.Modules.A04
                 SetLayerOffset("卷", Vector3.zero);
                 FadeLayer("入卷", false, 0f, 1.0f);
             }
+        }
+
+        protected override void OnDestroy()
+        {
+            if (_enterCaveSub != null) _enterCaveSub.Dispose();
+            base.OnDestroy();
         }
     }
 }

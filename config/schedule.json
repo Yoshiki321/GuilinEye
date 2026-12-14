@@ -90,7 +90,7 @@
     {
       "id": "A03-LOOP",
       "name": "古人招手",
-      "cycle": 60,
+      "cycle": 90,
       "action": 15,
       "segments": [
         {

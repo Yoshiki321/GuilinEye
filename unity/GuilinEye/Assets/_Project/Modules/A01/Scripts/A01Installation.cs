@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using GuilinEye.Core;
@@ -34,10 +35,32 @@ namespace GuilinEye.Modules.A01
         };
 
         int _greets;
+        IDisposable _enterCaveSub;
+        int _lastEnterCaveRun = -1;
         float _greetAnimUntil = -1f;
         float _greetAnimStart = -1f;
         ParticleSystem _climatePs;
         ParticleSystem _greetPs;
+
+        protected override void OnConfigured()
+        {
+            base.OnConfigured();
+            _enterCaveSub = VenueBus.Subscribe("a03.enterCaveCompleted", OnEnterCaveCompleted);
+        }
+
+        // A03 入洞迎客结束：端墙顺其方向切下一幕（按 run 号去重，单次迎客只切一次，不双切）。
+        void OnEnterCaveCompleted(VenueEvent e)
+        {
+            if (e == null || !(e.payload is int)) return;
+            int run = (int)e.payload;
+            if (run == _lastEnterCaveRun) return;
+            _lastEnterCaveRun = run;
+            if (Clock == null || Clock.Show == null || Clock.Show.segments == null || Clock.Show.segments.Length == 0) return;
+            int next = ((SegmentIndex < 0 ? 0 : SegmentIndex) + 1) % Clock.Show.segments.Length;
+            string nextId = Clock.Show.segments[next].id;
+            SeekSegment(nextId);
+            Log("A03 入洞完成 run=" + run + "，端墙切下一幕 " + nextId);
+        }
 
         protected override void BuildModule()
         {
@@ -110,6 +133,12 @@ namespace GuilinEye.Modules.A01
         protected override float CooldownFor(string action)
         {
             return action == "greet" ? 90f : 0f;
+        }
+
+        protected override void OnDestroy()
+        {
+            if (_enterCaveSub != null) _enterCaveSub.Dispose();
+            base.OnDestroy();
         }
     }
 }
