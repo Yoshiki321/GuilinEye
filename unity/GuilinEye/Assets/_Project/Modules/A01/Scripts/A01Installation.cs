@@ -1,13 +1,36 @@
+using System;
 using UnityEngine;
 using GuilinEye.Core;
 using GuilinEye.Hardware;
 
 namespace GuilinEye.Modules.A01
 {
-    /// <summary>A-01 石象·四时八候：8×90s 时间轴；S3 门口 3m 迎客，90s 不重复。</summary>
+    /// <summary>A-01 石象·四时八候：8×90s 时间轴；S3 门口 3m 迎客，90s 不重复。
+    /// A03 古人入洞完成后，顺其方向切下一幕（按 run 号去重，单次迎客只切一次）。</summary>
     public sealed class A01Installation : ModuleKit
     {
         int _greets;
+        IDisposable _enterCaveSub;
+        int _lastEnterCaveRun = -1;
+
+        protected override void OnConfigured()
+        {
+            base.OnConfigured();
+            _enterCaveSub = VenueBus.Subscribe("a03.enterCaveCompleted", OnEnterCaveCompleted);
+        }
+
+        void OnEnterCaveCompleted(VenueEvent e)
+        {
+            if (e == null || !(e.payload is int)) return;
+            int run = (int)e.payload;
+            if (run == _lastEnterCaveRun) return;
+            _lastEnterCaveRun = run;
+            if (Clock == null || Clock.Show == null || Clock.Show.segments == null || Clock.Show.segments.Length == 0) return;
+            int next = ((SegmentIndex < 0 ? 0 : SegmentIndex) + 1) % Clock.Show.segments.Length;
+            string nextId = Clock.Show.segments[next].id;
+            SeekSegment(nextId);
+            Log("A03 入洞完成 run=" + run + "，端墙切下一幕 " + nextId);
+        }
 
         protected override void BuildModule()
         {
@@ -34,6 +57,12 @@ namespace GuilinEye.Modules.A01
         protected override float CooldownFor(string action)
         {
             return action == "greet" ? 90f : 0f;
+        }
+
+        protected override void OnDestroy()
+        {
+            if (_enterCaveSub != null) _enterCaveSub.Dispose();
+            base.OnDestroy();
         }
     }
 }
