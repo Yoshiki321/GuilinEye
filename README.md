@@ -17,6 +17,7 @@
 - `web/h5/`：H5 四端入口（`quiz` / `lantern` / `draw` / `pickup`）
 - `tools/`：参数校验（`validate_config.py`）与 TUIO 二进制探针（`tuio_binary_probe.py`、`tuio_b01_leave_probe.py`）
 - `docs/decisions/`：播控分工（D-001）、设备基线（D-002）、单一参数源（D-003）
+- `docs/content/`：一楼改造定稿（18 场景／20 展项／39 项硬件；V1.3 清单、V2.21 修订页、V3 业主汇报稿）
 
 ## 本地自检命令
 
