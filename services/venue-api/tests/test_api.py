@@ -149,6 +149,30 @@ class VenueApiTest(unittest.TestCase):
         self.assertEqual(len(promoted["items"]), 3)
         self.assertGreaterEqual(len(set(i["id"] for i in promoted["items"]) - set(i["id"] for i in active)), 1)
 
+    def test_09_b03_rubbings(self):
+        empty = call("/b03/rubbings/latest")["data"]
+        self.assertIsNone(empty["id"])
+        self.assertIsNone(empty["text"])
+
+        key = "rub-" + str(time.time())
+        created = call("/b03/rubbings", "POST", {"text": "《观众题名拓片》\n月", "rounds": 50}, {"Idempotency-Key": key})["data"]
+        dup = call("/b03/rubbings", "POST", {"text": "《观众题名拓片》\n月", "rounds": 50}, {"Idempotency-Key": key})["data"]
+        self.assertEqual(created["id"], dup["id"])
+        self.assertEqual(created["rounds"], 50)
+
+        latest = call("/b03/rubbings/latest")["data"]
+        self.assertEqual(latest["id"], created["id"])
+        self.assertIn("《观众题名拓片》", latest["text"])
+        self.assertEqual(latest["rounds"], 50)
+
+        for bad_body in ({"text": "", "rounds": 50}, {"text": "ok", "rounds": "nan"}, {"text": "ok", "rounds": -1}):
+            code = None
+            try:
+                call("/b03/rubbings", "POST", bad_body)
+            except urllib.error.HTTPError as e:
+                code = e.code
+            self.assertEqual(code, 400)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

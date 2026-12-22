@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace GuilinEye.Installations
 {
-    /// <summary>组合场景启动器：建画布、相机、18 个模块。模块按 ID 反射装配，缺失时退回通用基类。</summary>
+    /// <summary>组合场景启动器：建画布、相机、17 个模块（A04 已并入 A03）。模块按 ID 反射装配，缺失时退回通用基类。</summary>
     public class VenueBootstrap : MonoBehaviour
     {
         public bool buildAll = true;
@@ -149,6 +149,8 @@ namespace GuilinEye.Installations
 
         void Start()
         {
+            // 播放器输出：按当前场景模块的正式上屏分辨率（canvas.json channels[].output）全屏窗口输出。
+            OfficialResolution.ApplyPlayerResolution(Modules);
             if (SensorHub.Instance != null) SensorHub.Instance.StartAll();
             if (ControlApi.Instance == null)
                 new GameObject("ControlApi").AddComponent<ControlApi>();
@@ -188,27 +190,15 @@ namespace GuilinEye.Installations
                     Debug.LogWarning("[Boot] 未找到 GuilinEye.Integration.IntegrationBootstrap，跳过 BP 装配");
                 }
             }
-            if (Application.isEditor || Debug.isDebugBuild)
-            {
-                if (FindAnyObjectByType<MockInput>() == null)
-                    new GameObject("MockInput").AddComponent<MockInput>();
-            }
-            Debug.Log("[Boot] 场景就绪：18 模块，状态=模拟通过");
+            Debug.Log("[Boot] 场景就绪：" + Modules.Count + " 模块，状态=模拟通过");
             if (VenueCapture.Requested() && FindAnyObjectByType<VenueCapture>() == null)
             {
                 var capture = new GameObject("VenueCapture");
                 capture.AddComponent<VenueCapture>();
             }
-            if (buildAll)
-            {
-                if (FindAnyObjectByType<VenueHud>() == null)
-                    new GameObject("VenueHUD").AddComponent<VenueHud>();
-            }
-            else if (!string.IsNullOrEmpty(onlyModule) && FindAnyObjectByType<ModuleHud>() == null)
-            {
-                var target = Modules.Count > 0 ? Modules[0] : null;
-                if (target != null) target.gameObject.AddComponent<ModuleHud>();
-            }
+            // 统一测试台（控制与软件分离）：按钮/快捷键/鼠标雷达模拟，覆盖单模块与组合场景。
+            if (FindAnyObjectByType<TestDeckHud>() == null)
+                new GameObject("TestDeckHUD").AddComponent<TestDeckHud>();
         }
     }
 }

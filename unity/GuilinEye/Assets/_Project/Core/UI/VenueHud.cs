@@ -21,6 +21,7 @@ namespace GuilinEye.UI
 
         void Start()
         {
+            if (TestDeckHud.Instance != null) { enabled = false; return; }
             _venue = FindAnyObjectByType<VenueBootstrap>();
         }
 
@@ -56,6 +57,7 @@ namespace GuilinEye.UI
 
         void OnGUI()
         {
+            HourlyBreathe.Draw();
             if (_hidden) return;
             if (_venue == null) _venue = FindAnyObjectByType<VenueBootstrap>();
             if (_venue == null) return;

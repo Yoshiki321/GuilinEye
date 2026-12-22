@@ -132,8 +132,9 @@ namespace GuilinEye.Core
         {
             if (Canvas == null || Canvas.canvases == null || Canvas.canvases.Length == 0) Errors.Add("canvas.json 为空");
             if (Installations == null || Installations.modules == null) Errors.Add("installations.json 为空");
-            if (Installations != null && Installations.modules != null && Installations.modules.Length != 18)
-                Errors.Add("模块数应为 18，实际 " + Installations.modules.Length);
+            // A04 已并入 A03（古人入卷并入古人招手），模块总数 17。
+            if (Installations != null && Installations.modules != null && Installations.modules.Length != 17)
+                Errors.Add("模块数应为 17，实际 " + Installations.modules.Length);
             if (Art != null && Art.total != 91) Errors.Add("美术元素应为 91，实际 " + (Art != null ? Art.total : 0));
 
             foreach (var m in Installations.modules)

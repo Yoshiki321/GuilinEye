@@ -5,7 +5,8 @@ import hashlib, json, os, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CFG = os.path.join(ROOT, "config")
 STREAM = os.path.join(ROOT, "unity", "GuilinEye", "Assets", "StreamingAssets", "config")
-EXPECTED = ["A01", "A02", "A03", "A04", "B01", "B02", "B03", "B04",
+# A04（古人入卷）已并入 A03（业主确认 2026-12-19）：模块总数 17。
+EXPECTED = ["A01", "A02", "A03", "B01", "B02", "B03", "B04",
             "C01", "C02", "C03", "C04", "C05", "D01", "D02", "D03", "D04", "D05"]
 
 def load(name):
@@ -44,8 +45,8 @@ mods = inst["modules"]
 ids = [m["id"] for m in mods]
 if ids != EXPECTED:
     err("模块 ID/顺序不符：%s" % ids)
-if len(mods) != 18:
-    err("模块数应为 18，实际 %d" % len(mods))
+if len(mods) != 17:
+    err("模块数应为 17，实际 %d" % len(mods))
 
 tiers = quality["tiers"]
 show_ids = {s["id"] for s in schedule["shows"]}
@@ -157,6 +158,13 @@ for name in sorted(os.listdir(CFG)):
 # --- art slots
 if art["total"] != 91 or len(art["elements"]) != 91:
     err("美术元素应为 91，实际 %d" % len(art["elements"]))
+expected_set = set(EXPECTED)
+for mid in art["perModule"].keys():
+    if mid not in expected_set:
+        err("art-slots.json perModule 存在已撤销模块 %s" % mid)
+for e in art["elements"]:
+    if e.get("module") not in expected_set:
+        err("art-slots.json 元素 %s 引用了已撤销模块 %s" % (e.get("elementId"), e.get("module")))
 for m in mods:
     n = art["perModule"].get(m["id"], 0)
     if n == 0:
