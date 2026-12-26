@@ -46,6 +46,13 @@ namespace GuilinEye.Modules.B02
 
         protected override void BuildModule()
         {
+            if (GameObject.Find("Scene2Stage") != null)
+            {
+                var status = transform.Find("Status_" + Id);
+                if (status != null) status.gameObject.SetActive(false);
+                BuildNameplate();
+                return;
+            }
             var scrollR = AddLayer("长卷", new Color(0.42f, 0.38f, 0.26f), 1, 0.9f);
             var cardR = AddLayer("名称牌", new Color(0.96f, 0.83f, 0.52f), 2, 0.15f);
             if (cardR != null) cardR.enabled = false; // 世界名称牌取代占位层
