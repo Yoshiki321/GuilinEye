@@ -42,35 +42,104 @@ def fit(target: np.ndarray, weight: float) -> np.ndarray:
     return np.linalg.solve(matrix.T @ matrix, matrix.T @ np.concatenate(b))
 
 
-def market() -> np.ndarray:
-    raw = measure("Scene2_V10_W2_ToGirl_keyed", 96)
-    hat, top, bottom, height = raw[:, :4].T
+def shore() -> np.ndarray:
+    """依次跟踪布鞋前掌，换脚时保留原片的脚跟滚动和肩胯起伏。"""
     f = np.arange(96)
-    # 起步与收脚保留原动作，在遮挡区间分摊第 36、60 帧的过大位移。
-    scale = .525 / 6.58 * 1139 / 751 * 750 * 3.37 / 3.72 * 4.88 / 452
-    dx = (hat - hat[0]) * scale
-    dy = (bottom - bottom[0]) * scale
-    x = np.interp(f, [0, 7, 16, 22, 32, 50, 64, 71, 76, 95],
-                  [0, 1, 23, 43, 132, 301, 433, 493, dx[76]-20, dx[-1]-20])
-    x[77:] = dx[77:] - 20
-    x = fit(x, 5)
-    # 保留帽子随迈步轻微起伏，落点与后续摸头镜头一致。
-    y = np.interp(f, [0, 16, 23, 37, 50, 64, 73, 95],
-                  [0, 0, -13, -24, -38, -56, dy[-1]+90, dy[-1]+90])
-    y = fit(y, 5)
-    h = fit(height * scale, 12)
-    # 船夫先贴着茶桌后沿走，等女孩回应以后才离开前景。
-    u = np.clip((f-9)/64, 0, 1)
-    ease = u*u*(3-2*u)
-    x -= 24*ease
-    y -= 10*ease
-    # 脚下路径独立于人像大小，沿茶桌后缘逐渐退到母女身旁。
-    h = fit(h + (420 - h[0])*(1-ease) + (400 - h[-1])*ease, 16)
-    sizes = h / fit(height, 12)
-    start_x = 334.5
-    origin_x = x + (hat[0]-start_x)*sizes[0] - (hat-start_x)*sizes
-    origin_y = y - (bottom-649)*sizes
-    return np.column_stack((f, origin_x, origin_y, sizes, x, y, h, np.zeros((96, 4))))
+    directory = ROOT / "Textures/Scene2_V17_Shore_keyed"
+    if not all((directory / f"frame_{i:03d}.png").is_file() for i in f):
+        raise ValueError("上岸动作需要完整 96 帧")
+
+    def curve(keys: list[int], values: list[float]) -> np.ndarray:
+        return np.interp(f, keys, values)
+
+    # 这版原画本身已沿纵深放大，额外的透视只需补齐站姿的首尾比例。
+    u = np.clip((f-10)/73, 0, 1)
+    scale = 305.45/372 + (420/488-305.45/372)*u*u*(3-2*u)
+    pivot = np.array([487.5, 563])
+    end = np.array([252.35, 70.69]) - (np.array([307, 86])*scale[-1])
+    keys = [0, 10, 20, 29, 38, 47, 55, 62, 67, 74, 82, 89, 95]
+    root = np.column_stack((
+        fit(curve(keys, [0,0,-4,-10,-16,-24,-27,-30,-32,-25,-15,end[0],end[0]]), 9),
+        fit(curve(keys, [0,0,-2,-3,-4,-5,-6,-6,-5,-4,-3,end[1],end[1]]), 9)))
+
+    # 每段跟踪点均为原片中同一只鞋前掌的像素坐标。末步的双脚必须与打招呼首帧重合。
+    def lock(times: list[int], xs: list[int], ys: list[int], target: tuple[float,float]) -> np.ndarray:
+        src = np.column_stack((curve(times,xs), curve(times,ys)))
+        return np.array(target) - root - (src-pivot)*scale[:,None]
+
+    a = lock([0,12,20,24,28,30], [544,544,545,545,545,546], [553,553,557,559,562,563], (46.4,-8.2))
+    b = lock([27,30,34,38,42,44,46,48,50], [636,638,636,632,628,626,624,621,617],
+             [586,594,598,602,605,607,608,609,608], (112,26))
+    c = lock([45,48,50,54,58,60,62,64,66,68], [767,766,764,756,751,744,737,733,729,727],
+             [604,611,614,616,620,620,620,620,621,621], (196,38))
+    d = lock([64,66,68,70,72,74,76,78,80,82,84,95], [831,828,824,820,814,808,802,796,790,787,783,783],
+             [642,648,648,649,649,648,648,648,648,648,648,648],
+             tuple(end+([783,648]-pivot)*scale[-1]))
+    e = lock([81,82,84,86,90,95], [873,876,874,872,870,870], [633,635,635,635,635,635],
+             tuple(end+([870,635]-pivot)*scale[-1]))
+
+    # 交叉时共用承重脚位移，避免切开重叠的腿。分离以后才转移到下一只脚。
+    def mix(x: np.ndarray, y: np.ndarray, start: int, stop: int) -> np.ndarray:
+        v = np.clip((f-start)/(stop-start), 0, 1)[:,None]
+        return x + (y-x)*v*v*(3-2*v)
+
+    left = mix(mix(mix(a,b,30,36),c,48,56),d,66,73)
+    right = mix(mix(mix(mix(a,b,22,28),c,38,45),d,59,65),e,76,82)
+    # 着地后的两脚间隙随校正量变化，分界取校正后的中点。
+    split = curve([0,22,25,28,32,36,38,40,41,45,48,54,58,60,62,64,66,70,74,78,80,95],
+                  [490,555,565,573,585,610,635,639,653,674,671,668,723,744,756,761,756,750,785,802,810,808])
+    split += .5*(left[:,0]+right[:,0])/scale
+    for lo,hi,err in [(0,22,right-a),(22,30,left-a),(28,38,right-b),(36,48,left-b),
+                       (45,59,right-c),(56,66,left-c),(65,76,right-d),(73,95,left-d),(82,95,right-e)]:
+        if np.abs(err[lo:hi+1]).max() > .01:
+            raise ValueError(f"落点约束异常 {lo}..{hi}")
+    shadow = np.column_stack((fit(curve([0,14,28,45,65,82,95],[0,26,89,162,220,252,252]),14),
+                              fit(curve([0,14,28,45,65,82,95],[0,-5,17,30,63,68,68]),14)))
+    height = scale * fit(curve([0,12,28,40,54,65,82,95],[372,372,398,430,450,480,488,488]),12)
+    units = scale[:,None]*[1280,-720]
+    knee = curve([0,28,48,66,95],[.407,.371,.348,.31,.31])
+    return np.column_stack((f,root,scale,shadow,height,right/units,split/1280,-knee,left/units))
+
+
+
+def market() -> np.ndarray:
+    """以斗笠和肩部的连续运动确定重心，脚离地时不再拿鞋底当作地平线。"""
+    directory = ROOT / "Textures/Scene2_V18_Market_keyed"
+    f = np.arange(192)
+    points = []
+    for i in f:
+        with Image.open(directory / f"frame_{i:03d}.png") as image:
+            if image.size != (448,544):
+                raise ValueError(f"茶摊行走帧尺寸异常 {i}")
+            y, x = np.where(np.asarray(image.getchannel("A")) > 128)
+        top = y.min()
+        hat = x[y < top+40].mean()
+        shoulder = x[(y >= top+95) & (y < top+175)].mean()
+        points.append([hat,top,shoulder])
+    hat,top,shoulder = np.array(points).T
+    # 斗笠的旋转会改变轮廓，肩线只参与滤掉相邻帧的横向抖动。
+    center = .6*hat + .4*shoulder
+    jitter = center - fit(center, 11)
+    def curve(ticks: list[int], values: list[float], smoothing: float) -> np.ndarray:
+        return fit(np.interp(f, ticks, values), smoothing)
+
+    # 转身和收步慢于中段。画面中的高度变化由实测尺度和纵深决定。
+    x = curve([0,8,20,34,44,63,103,130,143,152,169,181,191],
+              [0,.4,10,24,47,127,295,415,463,482,495,498,498], 26)
+    y = curve([0,30,45,82,110,145,170,191],[0,0,-14,-33,-52,-73,-74.5,-74.5], 32)
+    size = curve([0,21,40,60,84,103,125,143,156,191],
+                 [420/452,.929,.947,.992,1.042,1.098,1.18,1.223,1.219,400/328], 32)
+    crown = curve([0,14,28,36,47,59,68,79,92,101,111,123,132,142,154,170,191],
+                  [-419,-419,-417,-419,-431,-436,-442,-463,-472,-474,-471,-470,
+                   -466,-469,-475,-473,-473.3], 12)
+    # 裁去绿幕空白后，锚点为画幅中心。只修正像素取整，不抹平原有转身。
+    ox = x + 12 - jitter*size
+    oy = crown - (top-272)*size
+    if np.abs(np.diff(x,2)).max() > .3 or np.abs(np.diff(crown,2)).max() > .3:
+        raise ValueError("茶摊行走重心速度突变")
+    print("茶摊行走，最大横向步进、纵向步进",np.max(np.diff(x)),np.max(abs(np.diff(crown))))
+    return np.column_stack((f,ox,oy,size,x,y,y-crown+1,np.zeros((len(f),4))))
+
 
 
 def recede(stage: bool) -> np.ndarray:
@@ -131,12 +200,12 @@ def main() -> None:
              "internal static class Scene2Footsteps", "{",
              "    internal readonly struct Sample", "    {",
              "        internal readonly int frame;",
-             "        internal readonly float x, y, scale, footX, footY, height;", "        internal readonly UnityEngine.Vector4 ankle;",
-             "        internal Sample(int frame, float x, float y, float scale, float footX, float footY, float height, float dx, float dy, float split, float knee)",
+             "        internal readonly float x, y, scale, footX, footY, height;", "        internal readonly UnityEngine.Vector4 ankle;", "        internal readonly UnityEngine.Vector4 otherAnkle;",
+             "        internal Sample(int frame, float x, float y, float scale, float footX, float footY, float height, float dx, float dy, float split, float knee, float lx = 0, float ly = 0)",
              "        {", "            this.frame = frame; this.x = x; this.y = y; this.scale = scale;",
-             "            this.footX = footX; this.footY = footY; this.height = height;", "            ankle = new UnityEngine.Vector4(dx, dy, split, knee);",
+             "            this.footX = footX; this.footY = footY; this.height = height;", "            ankle = new UnityEngine.Vector4(dx, dy, split, knee);", "            otherAnkle = new UnityEngine.Vector4(lx, ly, 0, 0);",
              "        }", "    }"]
-    for key, data in (("Market", market()), ("Stage", recede(True)), ("Lane", recede(False))):
+    for key, data in (("Shore", shore()), ("Market", market()), ("Stage", recede(True)), ("Lane", recede(False))):
         lines.append(f"    internal static readonly Sample[] {key} = {{")
         for frame, *values in data:
             args = ", ".join(f"{v:.6f}f" for v in values)
