@@ -11,9 +11,17 @@ namespace GuilinEye.Modules.A01
 
         protected override void BuildModule()
         {
-            AddLayer("象", new Color(0.20f, 0.55f, 0.56f), 1, 0.92f);
-            AddLayer("候", new Color(0.82f, 0.74f, 0.48f), 2, 0.55f);
-            AddLayer("迎客", new Color(1f, 1f, 1f), 4, 0.12f);
+            // QingLan transplant: A01.unity now carries the real scene visuals
+            // (raft/boatman/ocean layers), so the procedural placeholder quads
+            // are no longer created - they would cover the QingLan camera view.
+            // greet response is the boatman wave via QingLanSensorBridge (below).
+            // The canvas-corner StatusMarker text also becomes a stray line in the
+            // QingLan perspective view, so hide it when the raft is in this scene.
+            if (GameObject.Find("QingLanRaft") != null)
+            {
+                var status = transform.Find("Status_" + Id);
+                if (status != null) status.gameObject.SetActive(false);
+            }
         }
 
         protected override void OnSegment(SegmentConfig segment, float local)
@@ -29,6 +37,9 @@ namespace GuilinEye.Modules.A01
             Pulse("迎客");
             Log("迎客作揖 #" + _greets + "，0.5s 响应");
             VenueBus.Publish("a03.greet", "A01", null);
+            // QingLan transplant: the raft/boatman wave replaces the old keyboard Space trigger.
+            // QingLanSensorBridge (Assembly-CSharp) subscribes and sets sequencer.triggerWaveNow.
+            VenueBus.Publish("a01.qinglan.wave", "A01", null);
         }
 
         protected override float CooldownFor(string action)

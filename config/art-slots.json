@@ -5,8 +5,7 @@
   "perModule": {
     "A01": 13,
     "A02": 4,
-    "A03": 2,
-    "A04": 2,
+    "A03": 4,
     "B01": 7,
     "B02": 10,
     "B03": 14,
@@ -291,8 +290,8 @@
     },
     {
       "elementId": "A04-01",
-      "module": "A04",
-      "scene": "A-04 古人入卷",
+      "module": "A03",
+      "scene": "A-03 古人招手（含原 A-04 古人入卷）",
       "name": "跨区剪影",
       "type": "动",
       "position": "② 北墙左段 0—4000，行经 3.2 m",
@@ -301,12 +300,12 @@
       "asset": "沿用 A-03 资产，降饱和 10%",
       "source": "乙方原创",
       "priority": "P2",
-      "slot": "slot_01"
+      "slot": "slot_03"
     },
     {
       "elementId": "A04-02",
-      "module": "A04",
-      "scene": "A-04 古人入卷",
+      "module": "A03",
+      "scene": "A-03 古人招手（含原 A-04 古人入卷）",
       "name": "入壁消散粒子",
       "type": "动",
       "position": "② 北墙石壁",
@@ -315,7 +314,7 @@
       "asset": "粒子层 800",
       "source": "乙方原创",
       "priority": "P3",
-      "slot": "slot_02"
+      "slot": "slot_04"
     },
     {
       "elementId": "B01-01",

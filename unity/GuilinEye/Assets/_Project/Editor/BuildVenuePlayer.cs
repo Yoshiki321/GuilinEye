@@ -29,17 +29,28 @@ namespace GuilinEye.Editor
         {
             SceneBootstrapper.BuildAll();
             var scenes = CollectScenes();
-            if (scenes.Count < 22)
+            if (scenes.Count < 21)
             {
-                Debug.LogError("[Build] 场景不足 22，实际 " + scenes.Count);
+                Debug.LogError("[Build] 场景不足 21（17 模块 + 4 组合），实际 " + scenes.Count);
                 return false;
             }
 
             PlayerSettings.productName = "Guilin Eye";
             PlayerSettings.companyName = "Guilin Eye Studio";
-            PlayerSettings.defaultScreenWidth = 1920;
-            PlayerSettings.defaultScreenHeight = 1080;
-            PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
+            // 所有分辨率使用正式版上屏分辨率（config/quality.json / canvas.json），不再写死 1920×1080 预览窗口。
+            var t2 = ConfigDatabase.Quality != null ? ConfigDatabase.GetTier("T2") : null;
+            if (t2 != null && t2.output != null && t2.output.Length >= 2)
+            {
+                PlayerSettings.defaultScreenWidth = t2.output[0];
+                PlayerSettings.defaultScreenHeight = t2.output[1];
+            }
+            else
+            {
+                PlayerSettings.defaultScreenWidth = 5800;
+                PlayerSettings.defaultScreenHeight = 3260;
+            }
+            PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
+            PlayerSettings.defaultIsNativeResolution = true;
             PlayerSettings.resizableWindow = true;
             PlayerSettings.runInBackground = true;
 

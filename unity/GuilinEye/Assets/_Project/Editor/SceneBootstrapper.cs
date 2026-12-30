@@ -40,7 +40,7 @@ namespace GuilinEye.Editor
             BuildCombined("Hall", "D");
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
-            Debug.Log("[Editor] 场景生成完成：18 模块 + 4 组合");
+            Debug.Log("[Editor] 场景生成完成：" + ConfigDatabase.Installations.modules.Length + " 模块 + 4 组合");
         }
 
         static void BuildModuleScene(ModuleConfig m)
@@ -149,7 +149,7 @@ namespace GuilinEye.Editor
         public static void ValidateConfig()
         {
             var ok = ConfigDatabase.Load();
-            var msg = ok ? "CONFIG OK\n模块 18｜画布 11｜通道 24｜元素 91"
+            var msg = ok ? "CONFIG OK\n模块 17｜画布 11｜通道 24｜元素 91"
                          : string.Join("\n", ConfigDatabase.ValidationErrors);
             EditorUtility.DisplayDialog(ok ? "参数源通过" : "参数源错误", msg, "关闭");
         }

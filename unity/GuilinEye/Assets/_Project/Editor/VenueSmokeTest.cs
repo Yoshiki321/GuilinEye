@@ -50,11 +50,11 @@ namespace GuilinEye.Editor
             }
 
             Check(errors, ConfigDatabase.Canvas != null && ConfigDatabase.Canvas.canvases.Length == 11, "画布应为 11");
-            Check(errors, ConfigDatabase.Installations != null && ConfigDatabase.Installations.modules.Length == 18, "模块应为 18");
+            Check(errors, ConfigDatabase.Installations != null && ConfigDatabase.Installations.modules.Length == 17, "模块应为 17（A04 已并入 A03）");
             Check(errors, CountChannels() == 24, "通道应为 24，实际 " + CountChannels());
             Check(errors, ConfigDatabase.Art != null && ConfigDatabase.Art.total == 91, "美术元素应为 91");
             Check(errors, ConfigDatabase.Sensors != null && ConfigDatabase.Sensors.zones.Length == 25, "触点应为 25");
-            Check(errors, ConfigDatabase.Schedule != null && ConfigDatabase.Schedule.shows.Length == 15, "时间轴应为 15");
+            Check(errors, ConfigDatabase.Schedule != null && ConfigDatabase.Schedule.shows.Length == 14, "时间轴应为 14");
             Check(errors, ConfigDatabase.GetShow("D-MASTER") != null, "缺少 D-MASTER");
             Check(errors, TotalSeconds(ConfigDatabase.GetShow("D-MASTER")) > 719.9f, "D-MASTER 应 720s");
             Check(errors, typeof(ProjectionRig) != null, "BP-01 ProjectionRig 缺失");
@@ -76,13 +76,13 @@ namespace GuilinEye.Editor
             var sceneRoot = Path.Combine(Application.dataPath, "_Project/Modules");
             var scenes = Directory.Exists(sceneRoot)
                 ? Directory.GetFiles(sceneRoot, "*.unity", SearchOption.AllDirectories).Length : 0;
-            Check(errors, scenes >= 18, "模块场景应 ≥18，实际 " + scenes);
+            Check(errors, scenes >= 17, "模块场景应 ≥17，实际 " + scenes);
 
             var shared = Path.Combine(Application.dataPath, "../Packages/com.guilineye.shared/package.json");
             Check(errors, File.Exists(shared), "共享包 package.json 缺失");
 
             result.message = errors.Count == 0
-                ? "SMOKE OK\n18 控制器｜11 画布｜24 通道｜25 触点｜15 时间轴｜91 元素｜BP-01—05｜场景 " + scenes
+                ? "SMOKE OK\n17 控制器｜11 画布｜24 通道｜25 触点｜14 时间轴｜91 元素｜BP-01—05｜场景 " + scenes
                 : "SMOKE FAILED\n" + string.Join("\n", errors);
             return result;
         }

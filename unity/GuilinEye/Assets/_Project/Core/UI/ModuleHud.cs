@@ -36,12 +36,20 @@ namespace GuilinEye.UI
         int _mockIndex;
         readonly List<string> _zones = new List<string>();
         GUIStyle _title;
+        GUIStyle _hintStyle;
+        Texture2D _hintBg;
 
         void Start()
         {
+            if (TestDeckHud.Instance != null) { enabled = false; return; }
             _module = GetComponent<InstallationBase>();
             if (_module != null)
                 foreach (var z in _module.Zones) if (!_zones.Contains(z)) _zones.Add(z);
+        }
+
+        void OnDestroy()
+        {
+            if (_hintBg != null) { Destroy(_hintBg); _hintBg = null; }
         }
 
         void Update()
@@ -50,7 +58,11 @@ namespace GuilinEye.UI
             if (Input.GetKeyDown(KeyCode.H)) _hidden = !_hidden;
             if (Input.GetKeyDown(KeyCode.Space))
             {
-                if (_module.Clock.Paused) _module.Resume(); else _module.Pause();
+                // A01 presentation: Space = manual wave (source QingLan behavior), bypassing the
+                // 90s S3 greet cooldown; the real presence path still goes through greet.
+                if (_module.Id == "A01")
+                    VenueBus.Publish("a01.qinglan.wave", _module.Id, null);
+                else if (_module.Clock.Paused) _module.Resume(); else _module.Pause();
             }
             if (Input.GetKeyDown(KeyCode.LeftArrow)) Seek(-1);
             if (Input.GetKeyDown(KeyCode.RightArrow)) Seek(1);
@@ -79,11 +91,39 @@ namespace GuilinEye.UI
             _module.Clock.Seek(show.segments[idx].start);
         }
 
+        void DrawWaveHint()
+        {
+            if (_hintBg == null)
+            {
+                _hintBg = new Texture2D(1, 1);
+                _hintBg.SetPixel(0, 0, new Color(0f, 0f, 0f, 0.45f));
+                _hintBg.Apply();
+            }
+            if (_hintStyle == null)
+            {
+                _hintStyle = new GUIStyle(GUI.skin.label);
+                _hintStyle.fontSize = 18;
+                _hintStyle.fontStyle = FontStyle.Bold;
+                _hintStyle.alignment = TextAnchor.MiddleCenter;
+                _hintStyle.normal.textColor = Color.white;
+            }
+            var rect = new Rect(14f, 14f, 140f, 36f);
+            GUI.DrawTexture(rect, _hintBg);
+            GUI.Label(rect, "空格招手", _hintStyle);
+        }
+
         void OnGUI()
         {
+            HourlyBreathe.Draw();
             if (_hidden) return;
             if (_module == null) _module = GetComponent<InstallationBase>();
             if (_module == null) return;
+            // A01 single-scene presentation: no debug panel, only the wave hint.
+            if (_module.Id == "A01")
+            {
+                DrawWaveHint();
+                return;
+            }
             if (_title == null)
             {
                 _title = new GUIStyle(GUI.skin.label);

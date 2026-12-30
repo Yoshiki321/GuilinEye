@@ -33,13 +33,14 @@ namespace GuilinEye.Integration
 
         public static ProjectionRig Instance { get; private set; }
 
-        [Tooltip("Editor/预览时创建低分辨率 RT；关闭后只保留通道描述，真实输出交给 EHE。")]
+        [Tooltip("Editor/预览时创建通道 RT；关闭后只保留通道描述，真实输出交给 EHE。")]
         public bool previewEnabled = true;
-        [Tooltip("预览 RT 的最大宽度；4K 通道按比例缩小，避免 24 路 RT 爆显存。")]
-        public int previewMaxWidth = 960;
+        [Tooltip("每帧最多手动渲染的通道数；RT 一律按 canvas.json#channels[].output 正式上屏分辨率创建，轮流刷新避免 24 路同时渲染拖慢编辑器。")]
+        public int previewRendersPerFrame = 1;
 
         readonly Dictionary<string, ChannelRuntime> _channels = new Dictionary<string, ChannelRuntime>();
         readonly List<ChannelRuntime> _order = new List<ChannelRuntime>();
+        int _renderCursor;
 
         public int ChannelCount { get { return _order.Count; } }
         public int CanvasCount { get; private set; }
@@ -49,6 +50,18 @@ namespace GuilinEye.Integration
         {
             if (Instance != null && Instance != this) { Destroy(gameObject); return; }
             Instance = this;
+            // 正式 Player 构建默认由 EHE 负责通道融合，关闭 24 路全尺寸预览 RT（约 3.62 GB 显存）；
+            // 如需在 Player 中启用预览 RT，传命令行 -previewrig 或运行时调用 SetPreviewEnabled(true)。
+            if (!Application.isEditor && !HasArg("-previewrig"))
+                previewEnabled = false;
+        }
+
+        static bool HasArg(string arg)
+        {
+            var args = Environment.GetCommandLineArgs();
+            for (var i = 0; i < args.Length; i++)
+                if (string.Equals(args[i], arg, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
         }
 
         public void Build()
@@ -89,17 +102,36 @@ namespace GuilinEye.Integration
             }
 
             Built = true;
+            _renderCursor = 0;
             VenueBus.Publish("bp01.rig.built", "ProjectionRig", ReportJson());
-            Debug.Log("[BP-01] 通道 " + _order.Count + " / 画布 " + CanvasCount + "，预览=" + previewEnabled);
+            Debug.Log("[BP-01] 通道 " + _order.Count + " / 画布 " + CanvasCount + "，预览=" + previewEnabled
+                + "，正式分辨率 RT（canvas.json output），每帧手动刷新 " + Mathf.Max(1, previewRendersPerFrame) + " 路");
+        }
+
+        void Update()
+        {
+            if (!previewEnabled || _order.Count == 0) return;
+            var budget = Mathf.Max(1, previewRendersPerFrame);
+            var guard = 0;
+            while (budget > 0 && guard < _order.Count)
+            {
+                guard++;
+                var c = _order[_renderCursor % _order.Count];
+                _renderCursor = (_renderCursor + 1) % Mathf.Max(1, _order.Count);
+                if (c == null || c.camera == null || c.target == null) continue;
+                // 手动渲染正式分辨率 RT（相机常驻关闭，避免 24 路全尺寸 RT 每帧同时渲染）
+                c.camera.enabled = true;
+                c.camera.Render();
+                c.camera.enabled = false;
+                budget--;
+            }
         }
 
         void CreatePreview(ChannelRuntime runtime, CanvasConfig canvas)
         {
-            var scale = 1f;
-            if (previewMaxWidth > 0 && runtime.outputWidth > previewMaxWidth)
-                scale = (float)previewMaxWidth / runtime.outputWidth;
-            var w = Mathf.Max(2, Mathf.RoundToInt(runtime.outputWidth * scale));
-            var h = Mathf.Max(2, Mathf.RoundToInt(runtime.outputHeight * scale));
+            // 所有分辨率统一使用正式版上屏分辨率（config/canvas.json 通道 output；quality.json 分档上屏一致）。
+            var w = Mathf.Max(2, runtime.outputWidth);
+            var h = Mathf.Max(2, runtime.outputHeight);
             var rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32);
             rt.name = "RT_" + runtime.id + "_" + w + "x" + h;
             rt.Create();
@@ -122,7 +154,7 @@ namespace GuilinEye.Integration
             cam.farClipPlane = 10f;
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(0.01f, 0.01f, 0.02f, 1f);
-            cam.enabled = enabled;
+            cam.enabled = false; // 预览 RT 由 Update 手动轮流渲染（一次性全尺寸不降采样）
             if (runtime.target != null) cam.targetTexture = runtime.target;
             runtime.camera = cam;
         }
@@ -154,7 +186,7 @@ namespace GuilinEye.Integration
                     new Vector3(cal.offsetX * CanvasMapper.MmToMeter, cal.offsetY * CanvasMapper.MmToMeter, 0f);
                 runtime.camera.orthographicSize = runtime.baseOrthographicSize * (cal.scaleY <= 0f ? 1f : cal.scaleY);
                 runtime.camera.transform.localRotation = Quaternion.Euler(0f, 0f, cal.rotationDeg);
-                runtime.camera.enabled = previewEnabled && cal.brightness > 0.01f;
+                runtime.camera.enabled = false;
             }
             return true;
         }
@@ -173,8 +205,18 @@ namespace GuilinEye.Integration
             for (var i = 0; i < _order.Count; i++)
             {
                 var c = _order[i];
-                if (c.camera != null) c.camera.enabled = enabled;
-                if (!enabled && c.target != null) { c.target.Release(); c.target = null; }
+                if (c.camera != null) c.camera.enabled = false;
+                if (!enabled && c.target != null) { if (c.camera != null) c.camera.targetTexture = null; c.target.Release(); Destroy(c.target); c.target = null; }
+                else if (enabled && c.target == null)
+                {
+                    var w = Mathf.Max(2, c.outputWidth);
+                    var h = Mathf.Max(2, c.outputHeight);
+                    var rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32);
+                    rt.name = "RT_" + c.id + "_" + w + "x" + h;
+                    rt.Create();
+                    c.target = rt;
+                    if (c.camera != null) c.camera.targetTexture = rt;
+                }
             }
         }
 
@@ -184,6 +226,7 @@ namespace GuilinEye.Integration
             sb.Append("{\"channels\":").Append(_order.Count)
               .Append(",\"canvases\":").Append(CanvasCount)
               .Append(",\"preview\":").Append(previewEnabled ? "true" : "false")
+              .Append(",\"officialResolution\":true")
               .Append(",\"pixels\":").Append(TotalPixels())
               .Append(",\"items\":[");
             for (var i = 0; i < _order.Count; i++)
@@ -210,7 +253,7 @@ namespace GuilinEye.Integration
             for (var i = 0; i < _order.Count; i++)
             {
                 var c = _order[i];
-                if (c.target != null) { c.target.Release(); c.target = null; }
+                if (c.target != null) { if (c.camera != null) c.camera.targetTexture = null; c.target.Release(); Destroy(c.target); c.target = null; }
                 if (c.camera != null) Destroy(c.camera.gameObject);
             }
             _order.Clear();

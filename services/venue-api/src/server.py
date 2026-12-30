@@ -21,6 +21,8 @@
     GET  /api/v1/c05/catalog
     POST /api/v1/c05/orders
     GET  /api/v1/c05/orders/{code}
+    POST /api/v1/b03/rubbings
+    GET  /api/v1/b03/rubbings/latest
 """
 import argparse
 import hashlib
@@ -130,6 +132,8 @@ def init_db(db_path):
             status TEXT, created_at TEXT);
         CREATE TABLE IF NOT EXISTS certificates(
             token TEXT PRIMARY KEY, session_id TEXT, paid INTEGER DEFAULT 0, created_at TEXT);
+        CREATE TABLE IF NOT EXISTS rubbings(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT, rounds INTEGER, created_at TEXT);
         CREATE TABLE IF NOT EXISTS idem(key TEXT PRIMARY KEY, response TEXT, payload_hash TEXT, created_at TEXT);
         CREATE TABLE IF NOT EXISTS control(
             id INTEGER PRIMARY KEY CHECK (id=1), paused INTEGER DEFAULT 0,
@@ -285,6 +289,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.c05_orders()
         if path.startswith("c05/orders/"):
             return self.c05_get(path.split("/")[-1])
+        if path == "b03/rubbings/latest":
+            return self.b03_latest_rubbing()
         raise ApiError("not_found", "接口不存在", 404)
 
     def route_post(self, path, data):
@@ -311,6 +317,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.ok(self.idem(key, lambda: self.c04_create(data), data))
         if path == "c05/orders":
             return self.ok(self.idem(key, lambda: self.c05_create(data), data))
+        if path == "b03/rubbings":
+            if not self._ops_allowed():
+                raise ApiError("unauthorized", "拓片写入需要 X-Ops-Token 或本机访问", 401)
+            return self.ok(self.idem(key, lambda: self.b03_create_rubbing(data), data))
         raise ApiError("not_found", "接口不存在", 404)
 
     # ---------- control ----------
@@ -624,6 +634,42 @@ class Handler(BaseHTTPRequestHandler):
         if not r:
             raise ApiError("not_found", "取货码不存在", 404)
         return self.ok({"orderId": r["id"], "status": r["status"], "pickupCode": r["code"]})
+
+    # ---------- b03 rubbings（笔墨官司题名拓片，每满 50 局由 Unity 生成推送） ----------
+    def b03_create_rubbing(self, data):
+        payload = data if isinstance(data, dict) else {}
+        text = str(payload.get("text") or "").strip()[:4000]
+        raw_rounds = payload.get("rounds", 0)
+        try:
+            rounds = int(raw_rounds if raw_rounds is not None else 0)
+        except (ValueError, TypeError):
+            raise ApiError("bad_rubbing", "rounds 必须为整数")
+        if rounds < 0:
+            raise ApiError("bad_rubbing", "rounds 不能为负数")
+        if not text:
+            raise ApiError("bad_rubbing", "拓片文本为空")
+        with DB_LOCK:
+            conn = connect(self.db_path)
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+                cur = conn.execute("INSERT INTO rubbings(text,rounds,created_at) VALUES(?,?,?)",
+                                   (text, rounds, now_iso()))
+                rid = cur.lastrowid
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
+            finally:
+                conn.close()
+        return {"id": rid, "rounds": rounds, "status": "stored"}
+
+    def b03_latest_rubbing(self):
+        conn = connect(self.db_path)
+        r = conn.execute("SELECT * FROM rubbings ORDER BY id DESC LIMIT 1").fetchone()
+        conn.close()
+        if not r:
+            return self.ok({"id": None, "text": None, "rounds": 0, "createdAt": None})
+        return self.ok({"id": r["id"], "text": r["text"], "rounds": r["rounds"], "createdAt": r["created_at"]})
 
     # ---------- static ----------
     def static(self, path):

@@ -7,6 +7,7 @@ namespace GuilinEye.Hardware
     {
         void Update()
         {
+            if (GuilinEye.UI.TestDeckHud.Instance != null) return; // 已由统一测试台接管按键
             if (SensorHub.Instance == null) return;
             var mock = SensorHub.Instance.Get("MOCK") as MockSensorProvider;
             if (mock == null) return;

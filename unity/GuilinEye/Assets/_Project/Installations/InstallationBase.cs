@@ -6,7 +6,7 @@ using UnityEngine;
 namespace GuilinEye.Core
 {
     /// <summary>
-    /// 18 个模块的公共基类。只负责：参数、画面占位、时钟、传感器过滤、控幕、三态标记。
+    /// 17 个模块的公共基类（A04 已并入 A03）。只负责：参数、画面占位、时钟、传感器过滤、控幕、三态标记与运行时资源释放。
     /// 具体玩法在 Modules/&lt;ID&gt;/Scripts 内重写 Hook。
     /// </summary>
     public class InstallationBase : MonoBehaviour, IControllable
@@ -24,6 +24,7 @@ namespace GuilinEye.Core
 
         readonly List<Renderer> _surfaces = new List<Renderer>();
         readonly HashSet<string> _zoneIds = new HashSet<string>();
+        readonly List<UnityEngine.Object> _ownedAssets = new List<UnityEngine.Object>();
         IDisposable _sensorSub;
         IDisposable _controlSub;
         bool _active = true;
@@ -36,7 +37,7 @@ namespace GuilinEye.Core
             transform.localPosition = Vector3.zero;
 
             var color = AreaColor(cfg.area);
-            var mat = CanvasMapper.CreatePlaceholderMaterial(color, cfg.id);
+            var mat = TrackAsset(CanvasMapper.CreatePlaceholderMaterial(color, cfg.id));
 
             for (var i = 0; i < cfg.surfaces.Length; i++)
             {
@@ -246,10 +247,53 @@ namespace GuilinEye.Core
             Debug.Log("[" + Id + "] " + action + (e != null ? " @" + e.zoneId : ""));
         }
 
+        protected T TrackAsset<T>(T asset) where T : UnityEngine.Object
+        {
+            if (asset != null) _ownedAssets.Add(asset);
+            return asset;
+        }
+
         protected virtual void OnDestroy()
         {
             if (_sensorSub != null) _sensorSub.Dispose();
             if (_controlSub != null) _controlSub.Dispose();
+            CleanupRuntimeAssets();
+        }
+
+        void CleanupRuntimeAssets()
+        {
+            var toDestroy = new HashSet<UnityEngine.Object>();
+            for (var i = 0; i < _ownedAssets.Count; i++)
+                if (_ownedAssets[i] != null) toDestroy.Add(_ownedAssets[i]);
+            _ownedAssets.Clear();
+
+            // 回收模块自身生成的无名运行时程序化纹理/精灵（导入的磁盘资产始终有非空 name，不会被误删）。
+            for (var i = 0; i < _surfaces.Count; i++)
+                CollectUnnamedTextures(_surfaces[i], toDestroy);
+            var renderers = GetComponentsInChildren<Renderer>(true);
+            for (var i = 0; i < renderers.Length; i++)
+                CollectUnnamedTextures(renderers[i], toDestroy);
+            var sprites = GetComponentsInChildren<SpriteRenderer>(true);
+            for (var i = 0; i < sprites.Length; i++)
+            {
+                var sp = sprites[i] != null ? sprites[i].sprite : null;
+                if (sp != null && string.IsNullOrEmpty(sp.name))
+                {
+                    if (sp.texture != null && string.IsNullOrEmpty(sp.texture.name)) toDestroy.Add(sp.texture);
+                    toDestroy.Add(sp);
+                }
+            }
+            foreach (var obj in toDestroy)
+                if (obj != null) Destroy(obj);
+        }
+
+        static void CollectUnnamedTextures(Renderer r, HashSet<UnityEngine.Object> bag)
+        {
+            if (r == null) return;
+            var mat = r.sharedMaterial;
+            if (mat == null) return;
+            var tex = mat.mainTexture as Texture2D;
+            if (tex != null && string.IsNullOrEmpty(tex.name)) bag.Add(tex);
         }
 
         public static Color AreaColor(string area)

@@ -19,6 +19,11 @@ namespace GuilinEye.Integration
 
         readonly List<InstallationBase> _modules = new List<InstallationBase>();
         float _lastBroadcastSecond = -1f;
+        string _hourKey;
+        float _breatheEnd = -1f;
+
+        /// <summary>整点收白进行中（1.5s）。HUD 绘制端见 GuilinEye.UI.HourlyBreathe。</summary>
+        public bool BreatheActive { get { return Time.realtimeSinceStartup < _breatheEnd; } }
 
         public int ModuleCount { get { return _modules.Count; } }
         public SegmentConfig Current { get { return Master != null ? Master.Current : null; } }
@@ -58,8 +63,28 @@ namespace GuilinEye.Integration
             if (SegmentChanged != null) SegmentChanged(seg, local);
         }
 
+        void TriggerHourlyBreathe()
+        {
+            _breatheEnd = Time.realtimeSinceStartup + 1.5f;
+            VenueBus.Publish("show.hourly.breathe", "ShowDirector", DateTime.Now.ToString("yyyy-MM-dd HH:00"));
+            Debug.Log("[BP-02] 整点收白 1.5s");
+        }
+
+        void CheckHourlyBreathe()
+        {
+            var now = DateTime.Now;
+            var key = now.ToString("yyyyMMddHH");
+            if (_hourKey == null) { _hourKey = key; return; }
+            if (key != _hourKey)
+            {
+                _hourKey = key;
+                TriggerHourlyBreathe();
+            }
+        }
+
         void Update()
         {
+            CheckHourlyBreathe();
             if (Master == null) return;
             Master.Tick(Time.deltaTime);
             var whole = Mathf.Floor(MasterSeconds);
